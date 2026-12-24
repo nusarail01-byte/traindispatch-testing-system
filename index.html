@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Traindispatching System Testing</title>
+  <title>Radio Traindispatching System</title>
   <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com"></script>
   <!-- PeerJS (WebRTC) -->
@@ -153,7 +153,7 @@
     <div class="max-w-5xl w-full">
       <div class="text-center mb-8">
         <div class="inline-block px-3 py-1 rounded-full bg-orange-500/20 border border-orange-500/40 text-orange-300 text-xs font-bold tracking-wider uppercase mb-3">
-          Radio Traindispatching System Tester
+          TRAINDISPATCHING RADIO TESTING
         </div>
         <h1 class="text-3xl sm:text-4xl font-extrabold tracking-tight">
           Radio <span class="text-orange-500">Traindispatching</span> System
@@ -232,7 +232,7 @@
           ontouchstart="startPTT('pk'); event.preventDefault();" ontouchend="stopPTT('pk'); event.preventDefault();"
           class="hw-btn px-3.5 py-1.5 rounded-md bg-gradient-to-b from-red-500 to-red-700 border border-red-800 text-white font-extrabold text-[11px] tracking-wide flex items-center gap-1"
         >
-           PUSH TO TALK
+          🎙️ PTT / SPASI
         </button>
 
         <!-- Mini Dispatch Control Gelap -->
@@ -697,12 +697,9 @@
     // PeerJS State
     let peer = null;
     let conns = [];
-
-    // PK Tables
-    let pkCalls = [];        // { time, id, name, type, stat, operator }
-    let pkActive = [];       // { id, name, stat, operator, role }
-    let selCallIdx = -1;
-    let selActiveIdx = -1;
+    let localStream = null;
+    let mediaCalls = [];
+    let remoteAudios = [];
 
     // Audio Elements (file eksternal opsional di folder yang sama)
     const sfxReq = new Audio('Reqcall.mp3');
@@ -726,6 +723,7 @@
       masterVol = parseFloat(v);
       sfxReq.volume = masterVol;
       sfxBuzzer.volume = masterVol;
+      remoteAudios.forEach(a => { a.volume = masterVol; });
     }
 
     function synthBeep(freq, delay, dur) {
@@ -786,85 +784,40 @@
     }
 
     // =========================================================
-    // TOAST & CLOCK
+    // PEERJS (WEBRTC DATA + VOICE CALL)
     // =========================================================
-    function toast(msg, type = 'info') {
-      const box = document.getElementById('toast-container');
-      const el = document.createElement('div');
-      const cls = {
-        info: 'bg-slate-900 border-slate-500 text-white',
-        success: 'bg-emerald-900 border-emerald-400 text-emerald-100',
-        danger: 'bg-red-900 border-red-400 text-white'
-      };
-      el.className = `pointer-events-auto border rounded-md px-3 py-2 text-xs font-semibold shadow-lg ${cls[type] || cls.info}`;
-      el.textContent = msg;
-      box.appendChild(el);
-      setTimeout(() => el.remove(), 3000);
-    }
-
-    function getTimeStr(sec = true) {
-      const d = new Date();
-      const hh = String(d.getHours()).padStart(2, '0');
-      const mm = String(d.getMinutes()).padStart(2, '0');
-      const ss = String(d.getSeconds()).padStart(2, '0');
-      return sec ? `${hh}:${mm}:${ss}` : `${hh}:${mm}`;
-    }
-
-    setInterval(() => {
-      const tFull = getTimeStr(true);
-      const tShort = getTimeStr(false);
-      document.getElementById('pk-clock-big').textContent = tFull;
-      document.getElementById('pk-clock-small').textContent = tFull;
-      document.getElementById('ws-clock').textContent = tShort;
-      const wsClockImg = document.getElementById('ws-clock-img');
-      if (wsClockImg) wsClockImg.textContent = tShort;
-      if (showSegClock) {
-        document.getElementById('ralok-seg-display').textContent = tShort;
-        const ralokSegImg = document.getElementById('ralok-seg-img');
-        if (ralokSegImg) ralokSegImg.textContent = tShort;
+    async function initMic() {
+      if (localStream) return localStream;
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        toast('Browser tidak mendukung mikrofon (gunakan HTTPS / GitHub Pages).', 'danger');
+        return null;
       }
-    }, 1000);
-
-    // =========================================================
-    // NAVIGASI & INISIALISASI PERAN
-    // =========================================================
-    function randomRalokId() {
-      return 'L' + (Math.floor(Math.random() * 641) + 10); // L10 - L650
-    }
-
-    function openRole(role) {
-      ensureAudioCtx();
-      currentRole = role;
-      document.getElementById('screen-home').classList.add('hidden');
-      document.getElementById('screen-pk').classList.toggle('hidden', role !== 'pk');
-      document.getElementById('screen-ws').classList.toggle('hidden', role !== 'ws');
-      document.getElementById('screen-ralok').classList.toggle('hidden', role !== 'ralok');
-
-      if (role === 'ws') {
-        document.getElementById('ws-id-input').value = String(wsIdCounter++);
-      } else if (role === 'ralok') {
-        document.getElementById('ralok-id-input').value = randomRalokId();
-      } else if (role === 'pk') {
-        renderPkTables();
+      try {
+        localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+        // Mulai dalam kondisi mute sampai tombol PTT ditekan
+        localStream.getAudioTracks().forEach(t => { t.enabled = false; });
+        return localStream;
+      } catch (e) {
+        toast('Izin mikrofon ditolak. Aktifkan izin mic agar suara terhubung.', 'danger');
+        return null;
       }
-
-      initPeer(role);
     }
 
-    function goHome() {
-      stopBuzzer();
-      if (peer) { try { peer.destroy(); } catch (e) {} peer = null; }
-      conns = [];
-      currentRole = null;
-      document.getElementById('screen-pk').classList.add('hidden');
-      document.getElementById('screen-ws').classList.add('hidden');
-      document.getElementById('screen-ralok').classList.add('hidden');
-      document.getElementById('screen-home').classList.remove('hidden');
+    function setupMediaCall(call) {
+      mediaCalls.push(call);
+      call.on('stream', (remoteStream) => {
+        const audio = document.createElement('audio');
+        audio.autoplay = true;
+        audio.volume = masterVol;
+        audio.srcObject = remoteStream;
+        audio.play().catch(() => {});
+        remoteAudios.push(audio);
+      });
+      call.on('close', () => {
+        mediaCalls = mediaCalls.filter(c => c !== call);
+      });
     }
 
-    // =========================================================
-    // PEERJS (WEBRTC DATA CHANNEL)
-    // =========================================================
     function initPeer(role) {
       const room = (document.getElementById('global-room-id').value || 'kai-daop1-demo').trim().replace(/[^a-zA-Z0-9_-]/g, '');
       const pill = document.getElementById('pk-peer-pill');
@@ -875,14 +828,25 @@
       try {
         const myId = role === 'pk' ? `${room}-pk` : `${room}-${role}-${Math.floor(Math.random()*900+100)}`;
         peer = new Peer(myId);
-        peer.on('open', () => {
+        peer.on('open', async () => {
           if (pill) pill.textContent = `Peer Online (${room})`;
+          await initMic();
           if (role !== 'pk') {
             const c = peer.connect(`${room}-pk`);
             setupConn(c);
+            if (localStream) {
+              const call = peer.call(`${room}-pk`, localStream);
+              if (call) setupMediaCall(call);
+            }
           }
         });
         peer.on('connection', (c) => setupConn(c));
+        peer.on('call', async (call) => {
+          const stream = await initMic();
+          if (stream) call.answer(stream);
+          else call.answer();
+          setupMediaCall(call);
+        });
         peer.on('error', () => {
           if (pill) pill.textContent = 'Peer: Mode Lokal';
         });
@@ -895,6 +859,11 @@
       conns.push(c);
       c.on('open', () => {
         if (currentRole !== 'pk') syncDeviceProfile(currentRole);
+        // Jika PK menerima koneksi baru, pastikan saluran suara juga tersambung
+        if (currentRole === 'pk' && peer && localStream && !mediaCalls.some(m => m.peer === c.peer)) {
+          const call = peer.call(c.peer, localStream);
+          if (call) setupMediaCall(call);
+        }
       });
       c.on('data', (msg) => handleNetMsg(msg));
     }
@@ -1001,19 +970,21 @@
 
     function setInd(role, kind, on, blink = false) {
       const el = document.getElementById(`${role}-ind-${kind}`);
-      if (el) {
-        el.className = `ind-box ind-${kind}-${on ? 'on' : 'off'}${blink ? ' blink-fast' : ''}`;
-      }
-      const elImg = document.getElementById(`${role}-ind-${kind}-img`);
-      if (elImg) {
-        elImg.className = `ind-box !text-[6px] !py-[1px] ind-${kind}-${on ? 'on' : 'off'}${blink ? ' blink-fast' : ''}`;
-      }
+      const imgEl = document.getElementById(`${role}-ind-${kind}-img`);
+      const cls = `ind-box ind-${kind}-${on ? 'on' : 'off'}${blink ? ' blink-fast' : ''}`;
+      if (el) el.className = cls;
+      if (imgEl) imgEl.className = `${cls} !text-[6px] !py-[1px]`;
     }
 
-    function startPTT(role) {
+    async function startPTT(role) {
       ensureAudioCtx();
       stopBuzzer();
       setBusyOnAll(true);
+      // Buka akses suara mikrofon saat PTT ditekan
+      if (!localStream) await initMic();
+      if (localStream) {
+        localStream.getAudioTracks().forEach(t => { t.enabled = true; });
+      }
       if (role === 'pk') {
         document.getElementById('pk-led-tx').className = 'pk-led pk-led-red';
         document.getElementById('pk-ptt-btn').classList.add('pressed');
@@ -1030,6 +1001,10 @@
 
     function stopPTT(role) {
       setBusyOnAll(false);
+      // Mute kembali mikrofon saat PTT dilepas
+      if (localStream) {
+        localStream.getAudioTracks().forEach(t => { t.enabled = false; });
+      }
       if (role === 'pk') {
         document.getElementById('pk-led-tx').className = 'pk-led';
         document.getElementById('pk-ptt-btn').classList.remove('pressed');
