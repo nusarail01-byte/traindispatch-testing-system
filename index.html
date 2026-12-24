@@ -1,0 +1,1252 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Radio Traindispatching System - PT KAI</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- PeerJS (WebRTC) -->
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <!-- Google Fonts -->
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&family=Orbitron:wght@600;700;900&display=swap" rel="stylesheet">
+  <style>
+    body {
+      font-family: 'Inter', sans-serif;
+      margin: 0;
+      padding: 0;
+      overflow-x: hidden;
+      background: #1e2227;
+    }
+    .font-mono-tech { font-family: 'JetBrains Mono', monospace; }
+    .font-seg { font-family: 'Orbitron', monospace; letter-spacing: 0.08em; }
+
+    /* Animasi Berkedip Indikator */
+    @keyframes blink-fast {
+      0%, 49% { opacity: 1; }
+      50%, 100% { opacity: 0.2; }
+    }
+    @keyframes blink-slow {
+      0%, 49% { opacity: 1; }
+      50%, 100% { opacity: 0.3; }
+    }
+    .blink-fast { animation: blink-fast 0.4s infinite; }
+    .blink-slow { animation: blink-slow 1s infinite; }
+
+    /* Kisi Speaker Titik-Titik Hitam */
+    .speaker-dots-ws {
+      background-image: radial-gradient(#111 2.4px, transparent 2.8px);
+      background-size: 10px 10px;
+      border-radius: 9999px;
+    }
+    .speaker-dots-ralok {
+      background-image: radial-gradient(#1a1a1a 2.1px, transparent 2.5px);
+      background-size: 8px 8px;
+    }
+
+    /* LED Mini pada Dispatch Control PK */
+    .pk-led {
+      width: 10px;
+      height: 10px;
+      border-radius: 9999px;
+      background: #333;
+      border: 1px solid #111;
+    }
+    .pk-led-red { background: #ef4444; box-shadow: 0 0 8px #ef4444; }
+    .pk-led-yellow { background: #eab308; box-shadow: 0 0 8px #eab308; }
+    .pk-led-green { background: #22c55e; box-shadow: 0 0 8px #22c55e; }
+
+    /* Blok Indikator Vertikal Konsol WS & Ralok */
+    .ind-box {
+      font-family: 'Inter', sans-serif;
+      font-size: 9px;
+      font-weight: 800;
+      text-align: center;
+      padding: 2px 4px;
+      border: 1px solid #1f2937;
+      border-radius: 2px;
+      letter-spacing: 0.04em;
+      transition: all 0.12s ease;
+    }
+    .ind-busy-off { background: #4a3016; color: #b88a5d; }
+    .ind-busy-on { background: #f97316; color: #000; box-shadow: 0 0 10px #f97316; }
+
+    .ind-status-off { background: #1e4220; color: #6fa872; }
+    .ind-status-on { background: #22c55e; color: #000; box-shadow: 0 0 10px #22c55e; }
+
+    .ind-tx-off { background: #4a1c1c; color: #a86f6f; }
+    .ind-tx-on { background: #ef4444; color: #fff; box-shadow: 0 0 10px #ef4444; }
+
+    .ind-call-off { background: #4a1c1c; color: #a86f6f; }
+    .ind-call-on { background: #ef4444; color: #fff; box-shadow: 0 0 10px #ef4444; }
+
+    /* Efek Tombol Fisik */
+    .hw-btn {
+      box-shadow: 0 3px 0 rgba(0,0,0,0.45), inset 0 1px 0 rgba(255,255,255,0.35);
+      transition: transform 0.05s ease, box-shadow 0.05s ease;
+      user-select: none;
+      -webkit-user-select: none;
+      cursor: pointer;
+    }
+    .hw-btn:active, .hw-btn.pressed {
+      transform: translateY(2px);
+      box-shadow: 0 1px 0 rgba(0,0,0,0.45), inset 0 2px 4px rgba(0,0,0,0.3);
+    }
+
+    /* Highlight Biru Klasik Windows untuk Tabel PK */
+    .pk-row-selected {
+      background-color: #005fb8 !important;
+      color: #ffffff !important;
+    }
+
+    /* Layar 7-Segment Merah */
+    .seg-red {
+      background: #141414;
+      color: #ff2e2e;
+      text-shadow: 0 0 8px rgba(255, 46, 46, 0.85);
+      border: 2px solid #2b2b2b;
+    }
+
+    /* Dudukan / Cradle Handset Realistis */
+    .cradle-recess {
+      background: linear-gradient(180deg, #3f4347 0%, #686d73 45%, #494d52 100%);
+      box-shadow: inset 0 4px 10px rgba(0,0,0,0.65);
+    }
+    .handset-body {
+      background: linear-gradient(90deg, #1b1b1b 0%, #444 38%, #262626 70%, #111 100%);
+      box-shadow: 4px 8px 16px rgba(0,0,0,0.6), inset 1px 1px 2px rgba(255,255,255,0.18);
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Toast Notifikasi -->
+  <div id="toast-container" class="fixed top-4 right-4 z-50 flex flex-col gap-2 max-w-xs w-full pointer-events-none px-2"></div>
+
+  <!-- Modal Bantuan F1 -->
+  <div id="help-modal" class="hidden fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
+    <div class="bg-white text-slate-900 rounded-lg shadow-2xl max-w-xl w-full p-5 border border-slate-300">
+      <div class="flex items-center justify-between border-b pb-2 mb-3">
+        <h3 class="font-bold text-base">F1 — Bantuan Operasional OCT Pusdalopka (PK)</h3>
+        <button onclick="document.getElementById('help-modal').classList.add('hidden')" class="px-2.5 py-1 text-xs font-bold bg-slate-200 hover:bg-slate-300 rounded">Tutup</button>
+      </div>
+      <div class="grid sm:grid-cols-2 gap-2 text-xs font-mono-tech">
+        <div class="p-2 bg-slate-100 rounded"><b>F3 Cancel Alarm</b>: Matikan buzzer panggilan masuk</div>
+        <div class="p-2 bg-slate-100 rounded"><b>F4 Cancel Call</b>: Akhiri panggilan & bunyikan Reqcall</div>
+        <div class="p-2 bg-slate-100 rounded"><b>F5 Add</b>: Tambah ID dari Call Display ke Active List</div>
+        <div class="p-2 bg-slate-100 rounded"><b>F6 Delete</b>: Hapus ID terpilih dari Active List</div>
+        <div class="p-2 bg-slate-100 rounded"><b>F7 Init Poll</b>: Polling seluruh Active List</div>
+        <div class="p-2 bg-slate-100 rounded"><b>F8 Poll Unit</b>: Polling 1 unit terpilih</div>
+        <div class="p-2 bg-red-50 text-red-700 rounded"><b>F9 Train Stop</b>: Stop darurat 1 Lokomotif</div>
+        <div class="p-2 bg-red-100 text-red-800 rounded"><b>F10 Emergency</b>: Panggilan darurat seluruh wilayah</div>
+      </div>
+      <p class="mt-3 text-xs text-slate-600 leading-relaxed">
+        <b>Cara Pakai:</b> Klik sekali pada baris untuk highlight biru, lalu tekan <b>Enter</b> atau <b>klik 2×</b> untuk menjawab/memanggil. Tahan tombol merah <b>PTT / SPASI</b> atau tombol keyboard <b>Y</b> untuk berbicara.
+      </p>
+    </div>
+  </div>
+
+  <!-- ========================================================= -->
+  <!-- 1. HALAMAN AWAL: PILIH PERAN                              -->
+  <!-- ========================================================= -->
+  <section id="screen-home" class="flex-1 flex items-center justify-center p-4 sm:p-8 bg-gradient-to-br from-slate-900 via-slate-800 to-neutral-900 text-white">
+    <div class="max-w-5xl w-full">
+      <div class="text-center mb-8">
+        <div class="inline-block px-3 py-1 rounded-full bg-orange-500/20 border border-orange-500/40 text-orange-300 text-xs font-bold tracking-wider uppercase mb-3">
+          Simulasi Operasional PT KAI
+        </div>
+        <h1 class="text-3xl sm:text-4xl font-extrabold tracking-tight">
+          Radio <span class="text-orange-500">Traindispatching</span> System
+        </h1>
+        <p class="text-slate-300 text-sm mt-2 max-w-xl mx-auto">
+          Pilih perangkat komunikasi yang ingin dijalankan. Gunakan Room ID yang sama agar beberapa tab atau perangkat terhubung melalui WebRTC (PeerJS).
+        </p>
+        <div class="mt-4 inline-flex items-center gap-2 bg-black/40 border border-slate-600 rounded-lg px-3 py-1.5 text-xs font-mono-tech">
+          <span class="text-slate-400">Room ID:</span>
+          <input id="global-room-id" type="text" value="kai-daop1-demo" class="bg-transparent border-b border-slate-500 focus:border-orange-400 outline-none text-amber-300 font-bold w-36" />
+        </div>
+      </div>
+
+      <div class="grid md:grid-cols-3 gap-5">
+        <button onclick="openRole('pk')" class="text-left bg-slate-800/90 hover:bg-slate-700/90 border border-slate-600 hover:border-emerald-400 rounded-2xl p-6 transition shadow-xl flex flex-col justify-between group">
+          <div>
+            <div class="text-3xl mb-3">🖥️</div>
+            <h2 class="text-lg font-bold text-white group-hover:text-emerald-300">Pusdalopka / PK</h2>
+            <p class="text-xs font-mono-tech text-emerald-400 mt-1">Operation Control Terminal</p>
+            <p class="text-xs text-slate-300 mt-3 leading-relaxed">
+              Layar latar putih bergaya OCT dengan shortcut F1–F10, Dispatch Control gelap, tombol merah PTT/SPASI/Y, Call Display, dan Active List murni perangkat online.
+            </p>
+          </div>
+          <div class="mt-4 text-xs font-bold text-emerald-400">Buka Panel PK →</div>
+        </button>
+
+        <button onclick="openRole('ws')" class="text-left bg-slate-800/90 hover:bg-slate-700/90 border border-slate-600 hover:border-orange-400 rounded-2xl p-6 transition shadow-xl flex flex-col justify-between group">
+          <div>
+            <div class="text-3xl mb-3">🏛️</div>
+            <h2 class="text-lg font-bold text-white group-hover:text-orange-300">Waystation (PPKA)</h2>
+            <p class="text-xs font-mono-tech text-orange-400 mt-1">Konsol Stasiun (ID mulai 101)</p>
+            <p class="text-xs text-slate-300 mt-3 leading-relaxed">
+              Konsol vertikal dengan dudukan/cradle handset abu-abu, kabel spiral, label oranye nama stasiun, jam digital, dan indikator BUSY/STATUS/TX/CALL.
+            </p>
+          </div>
+          <div class="mt-4 text-xs font-bold text-orange-400">Buka Konsol WS →</div>
+        </button>
+
+        <button onclick="openRole('ralok')" class="text-left bg-slate-800/90 hover:bg-slate-700/90 border border-slate-600 hover:border-blue-400 rounded-2xl p-6 transition shadow-xl flex flex-col justify-between group">
+          <div>
+            <div class="text-3xl mb-3">🚆</div>
+            <h2 class="text-lg font-bold text-white group-hover:text-blue-300">Radio Lokomotif (Masinis)</h2>
+            <p class="text-xs font-mono-tech text-blue-400 mt-1">Konsol Kabin (ID acak L10–L650)</p>
+            <p class="text-xs text-slate-300 mt-3 leading-relaxed">
+              Konsol horizontal dengan dudukan/cradle handset di atas, kabel spiral, tombol EMERG/RST STOP/RTS/PC/ALM-CAN, knop Volume/Channel, dan layar 7-segment merah.
+            </p>
+          </div>
+          <div class="mt-4 text-xs font-bold text-blue-400">Buka Radio Loko →</div>
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ========================================================= -->
+  <!-- 2. PANEL PUSDALOPKA / PK (LATAR PUTIH OCT)                -->
+  <!-- ========================================================= -->
+  <section id="screen-pk" class="hidden min-h-screen flex flex-col bg-white text-slate-900">
+    <!-- Menu Bar Atas -->
+    <header class="bg-[#f3f3f3] border-b border-slate-300 px-2 sm:px-3 py-1.5 flex flex-wrap items-center justify-between gap-2">
+      <div class="flex flex-wrap items-center gap-1 sm:gap-1.5 text-[11px] sm:text-xs font-bold text-slate-900">
+        <button onclick="document.getElementById('help-modal').classList.remove('hidden')" class="px-2 py-1 rounded hover:bg-slate-200">F1 Help</button>
+        <button onclick="pkCancelAlarm()" class="px-2 py-1 rounded hover:bg-slate-200">F3 Cancel Alarm</button>
+        <button onclick="pkCancelCall()" class="px-2 py-1 rounded hover:bg-slate-200">F4 Cancel Call</button>
+        <button onclick="pkAddFromCall()" class="px-2 py-1 rounded hover:bg-slate-200">F5 Add</button>
+        <button onclick="pkDeleteActive()" class="px-2 py-1 rounded hover:bg-slate-200">F6 Delete</button>
+        <button onclick="pkInitPoll()" class="px-2 py-1 rounded hover:bg-slate-200">F7 Init Poll</button>
+        <button onclick="pkPollUnit()" class="px-2 py-1 rounded hover:bg-slate-200">F8 Poll Unit</button>
+        <button onclick="pkTrainStop()" class="px-2 py-1 rounded hover:bg-red-100 text-red-700">F9 Train Stop</button>
+        <button onclick="pkEmergency()" class="px-2 py-1 rounded hover:bg-red-200 text-red-800">F10 Emergency</button>
+      </div>
+
+      <div class="flex items-center gap-2 ml-auto">
+        <button
+          id="pk-ptt-btn"
+          onmousedown="startPTT('pk')" onmouseup="stopPTT('pk')" onmouseleave="stopPTT('pk')"
+          ontouchstart="startPTT('pk'); event.preventDefault();" ontouchend="stopPTT('pk'); event.preventDefault();"
+          class="hw-btn px-3.5 py-1.5 rounded-md bg-gradient-to-b from-red-500 to-red-700 border border-red-800 text-white font-extrabold text-[11px] tracking-wide flex items-center gap-1"
+        >
+          🎙️ PTT / SPASI
+        </button>
+
+        <!-- Mini Dispatch Control Gelap -->
+        <div class="bg-[#181818] text-white px-2.5 py-1.5 rounded flex items-center gap-3 border border-black shadow-inner">
+          <span class="text-[9px] font-mono-tech tracking-widest text-slate-300 hidden sm:inline">DISPATCH CONTROL</span>
+          <div class="flex items-center gap-2">
+            <div class="flex flex-col items-center">
+              <div id="pk-led-act" class="pk-led pk-led-red blink-slow"></div>
+              <span class="text-[7px] text-slate-300 mt-0.5">ACT</span>
+            </div>
+            <div class="flex flex-col items-center">
+              <div id="pk-led-tx" class="pk-led"></div>
+              <span class="text-[7px] text-slate-300 mt-0.5">TX</span>
+            </div>
+            <div class="flex flex-col items-center">
+              <div id="pk-led-busy" class="pk-led"></div>
+              <span class="text-[7px] text-slate-300 mt-0.5">BUSY</span>
+            </div>
+            <div class="flex flex-col items-center">
+              <div id="pk-led-fault" class="pk-led"></div>
+              <span class="text-[7px] text-slate-300 mt-0.5">WSTN FAULT</span>
+            </div>
+            <div class="flex flex-col items-center">
+              <div id="pk-led-call" class="pk-led"></div>
+              <span class="text-[7px] text-slate-300 mt-0.5">CALL</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <!-- Baris Send Call & Jam Digital Hijau -->
+    <div class="bg-[#e8e8e8] border-b border-slate-300 px-3 py-1.5 flex flex-wrap items-center gap-3">
+      <input
+        id="pk-sendcall-input"
+        type="text"
+        placeholder="ID / W / L / LW"
+        onkeydown="if(event.key==='Enter') pkSendCallFromInput()"
+        class="bg-white border border-slate-400 px-2.5 py-1 text-sm font-mono-tech font-bold uppercase w-36 focus:outline-none focus:border-blue-600"
+      />
+      <button onclick="pkSendCallFromInput()" class="text-xs font-extrabold text-slate-900 hover:text-blue-700 cursor-pointer">
+        Send Call
+      </button>
+      <div id="pk-clock-big" class="bg-black text-[#39ff14] font-seg font-bold text-xl sm:text-2xl px-4 py-0.5 tracking-widest rounded-sm">
+        00:00:00
+      </div>
+      <span id="pk-alarm-pill" class="hidden px-2 py-0.5 rounded bg-red-600 text-white text-[11px] font-bold blink-fast">
+        BUZZER AKTIF (Enter / F3)
+      </span>
+      <span id="pk-peer-pill" class="ml-auto text-[11px] font-mono-tech text-slate-600">Peer: Siaga</span>
+    </div>
+
+    <!-- Area Utama 2 Kolom -->
+    <main class="flex-1 grid md:grid-cols-12 min-h-[420px] bg-white">
+      <!-- Kiri: Call Display -->
+      <div class="md:col-span-7 border-r border-slate-300 flex flex-col">
+        <div class="overflow-x-auto flex-1">
+          <table class="w-full text-left text-xs font-mono-tech border-collapse">
+            <thead class="bg-[#f8f9fa] border-b border-slate-300 text-slate-800 sticky top-0">
+              <tr>
+                <th class="px-2 py-1.5 font-bold">HH:MM</th>
+                <th class="px-2 py-1.5 font-bold">#ID</th>
+                <th class="px-2 py-1.5 font-bold">Name</th>
+                <th class="px-2 py-1.5 font-bold">Type</th>
+                <th class="px-2 py-1.5 font-bold">Stat</th>
+                <th class="px-2 py-1.5 font-bold">Operator</th>
+              </tr>
+            </thead>
+            <tbody id="pk-call-body" class="divide-y divide-slate-200"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Kanan: Active List (Murni Perangkat Online) -->
+      <div class="md:col-span-5 flex flex-col bg-white">
+        <div class="bg-[#f8f9fa] border-b border-slate-300 px-2 py-1 flex items-center justify-between text-[11px]">
+          <span class="font-bold text-slate-700">Active List (<span id="pk-active-count">0</span>)</span>
+          <span class="text-[10px] font-mono-tech text-slate-500">Online PeerJS</span>
+        </div>
+        <div class="overflow-x-auto flex-1">
+          <table class="w-full text-left text-xs font-mono-tech border-collapse">
+            <thead class="bg-[#f8f9fa] border-b border-slate-300 text-slate-800 sticky top-0">
+              <tr>
+                <th class="px-2 py-1.5 font-bold">#ID</th>
+                <th class="px-2 py-1.5 font-bold">Name</th>
+                <th class="px-2 py-1.5 font-bold">Stat</th>
+                <th class="px-2 py-1.5 font-bold">Operator</th>
+              </tr>
+            </thead>
+            <tbody id="pk-active-body" class="divide-y divide-slate-200"></tbody>
+          </table>
+        </div>
+      </div>
+    </main>
+
+    <!-- Footer PK -->
+    <footer class="bg-[#f3f3f3] border-t border-slate-300 px-3 py-1 flex items-center justify-between text-xs text-slate-700">
+      <button onclick="goHome()" title="Kembali ke Pilih Peran" class="w-6 h-6 rounded-full bg-slate-800 hover:bg-black text-white flex items-center justify-center text-xs">
+        ⌂
+      </button>
+      <div class="font-mono-tech">Time <b id="pk-clock-small">00:00:00</b></div>
+      <div class="flex items-center gap-1.5">
+        <span>Sections</span>
+        <span class="px-1.5 py-0.2 bg-[#a3e635] text-black font-bold border border-lime-600">1</span>
+      </div>
+    </footer>
+  </section>
+
+  <!-- ========================================================= -->
+  <!-- 3. PANEL WAYSTATION (PPKA)                                -->
+  <!-- ========================================================= -->
+  <section id="screen-ws" class="hidden min-h-screen flex flex-col bg-[#5c5c5c] text-white">
+    <header class="bg-[#737373] border-b-2 border-slate-300 px-4 py-2 flex items-center justify-between">
+      <button onclick="goHome()" class="w-8 h-8 rounded-full bg-white text-slate-800 hover:bg-slate-200 flex items-center justify-center font-bold text-lg shadow">
+        ⌂
+      </button>
+      <h1 class="text-sm sm:text-base font-extrabold tracking-wide uppercase">Panel Komunikasi Waystation PPKA</h1>
+      <div class="w-8"></div>
+    </header>
+
+    <main class="flex-1 flex flex-col lg:flex-row items-center justify-center gap-8 lg:gap-14 p-5 sm:p-8">
+      <!-- Kiri: Konsol Waystation (1_2.jpg dengan fallback CSS lengkap + Cradle Handset) -->
+      <div class="relative select-none">
+        <div id="ws-img-wrap" class="relative w-[340px] max-w-full">
+          <img
+            src="1_2.jpg"
+            alt="Waystation Console"
+            class="w-full h-auto block rounded-lg shadow-2xl"
+            onerror="document.getElementById('ws-img-wrap').classList.add('hidden'); document.getElementById('ws-fallback').classList.remove('hidden');"
+          />
+          <div id="ws-label-stasiun-img" class="absolute top-[6%] left-[52%] w-[36%] text-center text-[11px] font-extrabold uppercase text-black truncate pointer-events-none">
+            NAMA STASIUN
+          </div>
+          <div id="ws-clock-img" class="absolute top-[48%] left-[52%] w-[26%] text-center font-mono-tech font-bold text-lg text-slate-800 pointer-events-none">
+            00:00
+          </div>
+          <div class="absolute top-[60.5%] left-[63.5%] w-[9%] flex flex-col gap-[2px] pointer-events-none">
+            <div id="ws-ind-busy-img" class="ind-box ind-busy-off !text-[6px] !py-[1px]">BUSY</div>
+            <div id="ws-ind-status-img" class="ind-box ind-status-off !text-[6px] !py-[1px]">STATUS</div>
+            <div id="ws-ind-tx-img" class="ind-box ind-tx-off !text-[6px] !py-[1px]">TX</div>
+            <div id="ws-ind-call-img" class="ind-box ind-call-off !text-[6px] !py-[1px]">CALL</div>
+          </div>
+          <button
+            onmousedown="startPTT('ws')" onmouseup="stopPTT('ws')" onmouseleave="stopPTT('ws')"
+            ontouchstart="startPTT('ws'); event.preventDefault();" ontouchend="stopPTT('ws'); event.preventDefault();"
+            title="PTT (atau tahan tombol Y)"
+            class="absolute top-[11%] left-[19%] w-[12%] h-[10%] rounded-full bg-transparent cursor-pointer"
+          ></button>
+          <button onclick="sendCallFromConsole('ws','EMER')" title="EMERG" class="absolute top-[58%] left-[51%] w-[9%] h-[8%] rounded-full bg-transparent cursor-pointer"></button>
+          <button onclick="sendCallFromConsole('ws','EMER')" title="EMERG" class="absolute top-[67%] left-[51%] w-[9%] h-[8%] rounded-full bg-transparent cursor-pointer"></button>
+          <button onclick="cancelCallFromConsole('ws')" title="ALARM CANCEL" class="absolute top-[47%] left-[76%] w-[9%] h-[8%] rounded-full bg-transparent cursor-pointer"></button>
+          <button onclick="sendCallFromConsole('ws','RTS')" title="RTS" class="absolute top-[58%] left-[76%] w-[9%] h-[8%] rounded-full bg-transparent cursor-pointer"></button>
+          <button onclick="sendCallFromConsole('ws','PC')" title="PC" class="absolute top-[67%] left-[76%] w-[9%] h-[8%] rounded-full bg-transparent cursor-pointer"></button>
+        </div>
+
+        <!-- Fallback CSS Realistis Lengkap dengan Cradle Handset & Kabel Spiral -->
+        <div id="ws-fallback" class="hidden flex items-stretch select-none drop-shadow-2xl">
+          <!-- Dudukan / Cradle Handset Abu-Abu di Kiri (Diperlebar & Presisi) -->
+          <div class="relative w-[138px] bg-[#b4b9bf] border-[3px] border-r-0 border-black rounded-l-xl px-3 py-5 flex flex-col justify-between items-center">
+            <!-- Ceruk Hook Atas -->
+            <div class="w-[104px] h-[98px] cradle-recess rounded-xl border-2 border-slate-800 shadow-inner"></div>
+            <!-- Ceruk Hook Bawah -->
+            <div class="w-[104px] h-[98px] cradle-recess rounded-xl border-2 border-slate-800 shadow-inner mb-8"></div>
+
+            <!-- Handset Hitam Ergonomis: Proporsi Disesuaikan agar Earpiece & Mouthpiece Duduk Pas di Dalam Ceruk -->
+            <div class="absolute top-[24px] left-1/2 -translate-x-1/2 z-10 flex flex-col items-center">
+              <!-- Earpiece (Atas) tepat di dalam ceruk atas -->
+              <div class="w-[92px] h-[88px] rounded-t-[38px] rounded-b-2xl handset-body border-2 border-black flex flex-col items-center justify-center">
+                <button
+                  id="ws-ptt-btn"
+                  onmousedown="startPTT('ws')" onmouseup="stopPTT('ws')" onmouseleave="stopPTT('ws')"
+                  ontouchstart="startPTT('ws'); event.preventDefault();" ontouchend="stopPTT('ws'); event.preventDefault();"
+                  class="hw-btn w-7 h-7 rounded-full bg-red-600 hover:bg-red-500 border-2 border-black"
+                  title="Tahan untuk PTT (atau tahan tombol Y)"
+                ></button>
+                <span class="text-[10px] font-extrabold text-white mt-0.5 tracking-wider">PTT</span>
+              </div>
+              <!-- Gagang Tengah Ergonomis (Diperpendek agar Mouthpiece Pas di Ceruk Bawah) -->
+              <div class="w-[54px] h-[116px] handset-body border-x-2 border-black -my-1"></div>
+              <!-- Mouthpiece (Bawah) tepat duduk di dalam ceruk bawah -->
+              <div class="w-[92px] h-[88px] rounded-b-[38px] rounded-t-2xl handset-body border-2 border-black"></div>
+              <!-- Kabel Spiral Melengkung SVG dari Dasar Handset -->
+              <svg width="42" height="44" viewBox="0 0 42 54" class="-mt-1 drop-shadow">
+                <path d="M21 2 C32 6, 10 12, 21 16 C32 20, 10 26, 21 30 C32 34, 10 40, 21 44 C29 48, 25 51, 18 52"
+                      fill="none" stroke="#181818" stroke-width="6.5" stroke-linecap="round" />
+                <path d="M21 2 C32 6, 10 12, 21 16 C32 20, 10 26, 21 30 C32 34, 10 40, 21 44 C29 48, 25 51, 18 52"
+                      fill="none" stroke="#52525b" stroke-width="1.5" stroke-linecap="round" />
+              </svg>
+            </div>
+          </div>
+
+          <!-- Bodi Utama Konsol Waystation -->
+          <div class="bg-[#c9ced4] border-[3px] border-black rounded-r-xl rounded-bl-sm p-4 w-[240px] flex flex-col items-center gap-3 text-slate-900">
+            <div id="ws-label-stasiun" class="bg-[#b86239] text-black font-extrabold text-[11px] uppercase px-4 py-1 rounded-sm border border-black w-full text-center tracking-wider truncate">
+              NAMA STASIUN
+            </div>
+
+            <div class="bg-[#e8eaed] border border-slate-400 rounded-lg p-3 w-full flex flex-col items-center gap-3 shadow-inner">
+              <div class="speaker-dots-ws w-24 h-24"></div>
+
+              <!-- Grid 3 Kolom Konsisten: ALARM CANCEL Lurus di Atas RTS & PC -->
+              <div class="grid grid-cols-3 gap-x-2 gap-y-2.5 w-full items-center">
+                <!-- Baris 1: Jam Digital (Kiri+Tengah) & ALARM CANCEL (Kanan, lurus dengan RTS/PC) -->
+                <div class="col-span-2 flex flex-col items-center">
+                  <div class="text-[9px] font-serif font-bold tracking-wide leading-tight mb-0.5 text-center">WAYSTATION<br/>CONSOLE</div>
+                  <div id="ws-clock" class="w-[106px] text-center bg-[#b3b3b3] border border-slate-600 text-slate-700 font-mono-tech font-bold text-lg py-0.5 rounded-sm shadow-inner">
+                    00:00
+                  </div>
+                </div>
+                <div class="flex flex-col items-center pt-2">
+                  <button onclick="cancelCallFromConsole('ws')" class="hw-btn w-7 h-7 rounded-full bg-[#222] border-2 border-black" title="ALARM CANCEL"></button>
+                  <span class="text-[7px] font-extrabold text-center leading-tight mt-0.5">ALARM<br/>CANCEL</span>
+                </div>
+
+                <!-- Baris 2-3: EMERG (Kiri), Blok LED (Tengah), RTS & PC (Kanan) -->
+                <div class="flex flex-col items-center gap-2">
+                  <div class="flex flex-col items-center">
+                    <button onclick="sendCallFromConsole('ws','EMER')" class="hw-btn w-7 h-7 rounded-full bg-red-600 border-2 border-black"></button>
+                    <span class="text-[8px] font-extrabold mt-0.5">EMERG</span>
+                  </div>
+                  <div class="flex flex-col items-center">
+                    <button onclick="sendCallFromConsole('ws','EMER')" class="hw-btn w-7 h-7 rounded-full bg-red-600 border-2 border-black"></button>
+                    <span class="text-[8px] font-extrabold mt-0.5">EMERG</span>
+                  </div>
+                </div>
+
+                <div class="flex flex-col gap-0.5 mb-2">
+                  <div id="ws-ind-busy" class="ind-box ind-busy-off">BUSY</div>
+                  <div id="ws-ind-status" class="ind-box ind-status-off">STATUS</div>
+                  <div id="ws-ind-tx" class="ind-box ind-tx-off">TX</div>
+                  <div id="ws-ind-call" class="ind-box ind-call-off">CALL</div>
+                </div>
+
+                <div class="flex flex-col items-center gap-2">
+                  <div class="flex flex-col items-center">
+                    <button onclick="sendCallFromConsole('ws','RTS')" class="hw-btn w-7 h-7 rounded-full bg-emerald-600 border-2 border-black"></button>
+                    <span class="text-[8px] font-extrabold mt-0.5">RTS</span>
+                  </div>
+                  <div class="flex flex-col items-center">
+                    <button onclick="sendCallFromConsole('ws','PC')" class="hw-btn w-7 h-7 rounded-full bg-blue-600 border-2 border-black"></button>
+                    <span class="text-[8px] font-extrabold mt-0.5">PC</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Kanan: Pengaturan Perangkat Waystation -->
+      <div class="max-w-sm w-full flex flex-col gap-4">
+        <h2 class="text-sm font-extrabold tracking-wide uppercase">Pengaturan Perangkat Waystation</h2>
+        <div class="flex items-center justify-between gap-3">
+          <label class="text-xs font-bold uppercase w-32">ID Waystation</label>
+          <input id="ws-id-input" type="text" readonly class="flex-1 bg-transparent border-2 border-white px-3 py-1.5 text-center font-mono-tech font-bold text-sm" value="101" />
+        </div>
+        <div class="flex items-center justify-between gap-3">
+          <label class="text-xs font-bold uppercase w-32">Nama Stasiun</label>
+          <input id="ws-name-input" type="text" placeholder="KETIK MANUAL" oninput="syncDeviceProfile('ws')" class="flex-1 bg-transparent border-2 border-white px-3 py-1.5 text-center font-bold text-xs placeholder:text-slate-300 focus:outline-none focus:border-orange-300" />
+        </div>
+        <div class="flex items-center justify-between gap-3">
+          <label class="text-xs font-bold uppercase w-32">Nama PPKA</label>
+          <input id="ws-op-input" type="text" placeholder="KETIK MANUAL" oninput="syncDeviceProfile('ws')" class="flex-1 bg-transparent border-2 border-white px-3 py-1.5 text-center font-bold text-xs placeholder:text-slate-300 focus:outline-none focus:border-orange-300" />
+        </div>
+        <div id="ws-status-text" class="text-xs font-mono-tech text-slate-200 bg-black/30 p-2.5 rounded border border-white/20">
+          Status: Siaga. Tekan RTS/PC/EMERG untuk memanggil PK.
+        </div>
+        <div class="text-[11px] text-slate-200">
+          💡 Nama Stasiun & PPKA otomatis tersinkronisasi ke Panel PK. Tahan tombol keyboard <b>Y</b> untuk PTT.
+        </div>
+      </div>
+    </main>
+  </section>
+
+  <!-- ========================================================= -->
+  <!-- 4. PANEL RADIO LOKOMOTIF (MASINIS)                        -->
+  <!-- ========================================================= -->
+  <section id="screen-ralok" class="hidden min-h-screen flex flex-col bg-[#5c5c5c] text-white">
+    <header class="bg-[#737373] border-b-2 border-slate-300 px-4 py-2 flex items-center justify-between">
+      <button onclick="goHome()" class="w-8 h-8 rounded-full bg-white text-slate-800 hover:bg-slate-200 flex items-center justify-center font-bold text-lg shadow">
+        ⌂
+      </button>
+      <h1 class="text-sm sm:text-base font-extrabold tracking-wide uppercase">Panel Komunikasi Radio Lokomotif</h1>
+      <div class="w-8"></div>
+    </header>
+
+    <main class="flex-1 flex flex-col xl:flex-row items-center justify-center gap-8 xl:gap-12 p-5 sm:p-8">
+      <!-- Kiri: Konsol Radio Lokomotif (2_2.jpg dengan fallback CSS lengkap + Cradle Handset) -->
+      <div class="flex flex-col items-center select-none max-w-full overflow-x-auto pb-2">
+        <div id="ralok-img-wrap" class="relative w-[560px] max-w-full">
+          <img
+            src="2_2.jpg"
+            alt="Radio Lokomotif Console"
+            class="w-full h-auto block rounded-lg shadow-2xl"
+            onerror="document.getElementById('ralok-img-wrap').classList.add('hidden'); document.getElementById('ralok-fallback').classList.remove('hidden');"
+          />
+          <div class="absolute top-[52%] left-[54.5%] w-[6.5%] flex flex-col gap-[1px] pointer-events-none">
+            <div id="ralok-ind-busy-img" class="ind-box ind-busy-off !text-[6px] !py-[1px]">BUSY</div>
+            <div id="ralok-ind-status-img" class="ind-box ind-status-off !text-[6px] !py-[1px]">STATUS</div>
+            <div id="ralok-ind-tx-img" class="ind-box ind-tx-off !text-[6px] !py-[1px]">TX</div>
+            <div id="ralok-ind-call-img" class="ind-box ind-call-off !text-[6px] !py-[1px]">CALL</div>
+          </div>
+          <div id="ralok-seg-img" class="seg-red font-seg text-base sm:text-lg font-bold text-center absolute top-[74%] left-[71.5%] w-[16%] py-0.5 rounded-sm pointer-events-none">
+            ----
+          </div>
+          <button
+            onmousedown="startPTT('ralok')" onmouseup="stopPTT('ralok')" onmouseleave="stopPTT('ralok')"
+            ontouchstart="startPTT('ralok'); event.preventDefault();" ontouchend="stopPTT('ralok'); event.preventDefault();"
+            title="PTT (atau tahan tombol Y)"
+            class="absolute top-[6%] left-[32%] w-[8%] h-[10%] rounded-full bg-transparent cursor-pointer"
+          ></button>
+          <button onclick="sendCallFromConsole('ralok','EMER')" title="EMERG" class="absolute top-[37%] left-[10%] w-[9%] h-[16%] rounded-full bg-transparent cursor-pointer"></button>
+          <button onclick="sendCallFromConsole('ralok','EMER')" title="EMERG" class="absolute top-[37%] left-[25%] w-[9%] h-[16%] rounded-full bg-transparent cursor-pointer"></button>
+          <button onclick="ralokResetStop()" title="RST STOP" class="absolute top-[37%] left-[40%] w-[9%] h-[16%] rounded-full bg-transparent cursor-pointer"></button>
+          <button onclick="sendCallFromConsole('ralok','RTS')" title="RTS" class="absolute top-[70%] left-[10%] w-[9%] h-[16%] rounded-full bg-transparent cursor-pointer"></button>
+          <button onclick="sendCallFromConsole('ralok','PC')" title="PC / PS" class="absolute top-[70%] left-[25%] w-[9%] h-[16%] rounded-full bg-transparent cursor-pointer"></button>
+          <button onclick="cancelCallFromConsole('ralok')" title="ALM/CAN" class="absolute top-[70%] left-[40%] w-[9%] h-[16%] rounded-full bg-transparent cursor-pointer"></button>
+          <button onclick="cycleRalokChannel()" title="CHANNEL" class="absolute top-[70%] left-[53%] w-[9%] h-[16%] rounded-full bg-transparent cursor-pointer"></button>
+        </div>
+
+        <!-- Fallback CSS Horizontal Lengkap dengan Cradle Handset & Kabel Spiral -->
+        <div id="ralok-fallback" class="hidden flex flex-col items-center select-none max-w-full drop-shadow-2xl">
+          <!-- Handset & Dudukan (Cradle) Atas -->
+          <div class="relative z-10 -mb-2 flex items-end justify-center w-[420px] max-w-full">
+            <div class="flex flex-col items-center">
+              <div class="w-72 h-14 bg-gradient-to-b from-[#3f3f46] via-[#222] to-[#111] rounded-t-[40px] rounded-b-xl border-2 border-black shadow-2xl flex items-center px-9">
+                <button
+                  id="ralok-ptt-btn"
+                  onmousedown="startPTT('ralok')" onmouseup="stopPTT('ralok')" onmouseleave="stopPTT('ralok')"
+                  ontouchstart="startPTT('ralok'); event.preventDefault();" ontouchend="stopPTT('ralok'); event.preventDefault();"
+                  class="hw-btn w-5 h-5 rounded-full bg-red-600 hover:bg-red-500 border-2 border-black"
+                  title="Tahan untuk PTT (atau tahan tombol Y)"
+                ></button>
+                <span class="text-[11px] font-extrabold text-white ml-1.5">PTT</span>
+              </div>
+              <!-- Dudukan / Cradle Garpu Atas -->
+              <div class="flex justify-between w-44 px-3 -mt-1">
+                <div class="w-8 h-6 bg-[#b2b8bf] border-x-2 border-t-2 border-black rounded-t-sm"></div>
+                <div class="w-8 h-6 bg-[#b2b8bf] border-x-2 border-t-2 border-black rounded-t-sm"></div>
+              </div>
+              <div class="w-48 h-4 bg-[#9ca3af] border-2 border-b-0 border-black"></div>
+            </div>
+            <!-- Kabel Spiral Samping Kanan -->
+            <svg width="64" height="44" viewBox="0 0 64 44" class="-ml-10 mb-1">
+              <path d="M2 12 C18 8, 22 30, 32 16 C42 2, 46 34, 58 42"
+                    fill="none" stroke="#181818" stroke-width="5" stroke-linecap="round" />
+            </svg>
+          </div>
+          <!-- Bodi Utama Konsol Horizontal (Disesuaikan Persis seperti Foto 2.jpg & Proporsional) -->
+          <div class="relative bg-[#cfd4da] border-[3px] border-black rounded-xl p-4 shadow-2xl w-[560px] max-w-full grid grid-cols-12 gap-3 text-slate-900 items-center">
+            <!-- 4 Baut Sudut -->
+            <div class="w-3 h-3 rounded-full bg-[#3f3f46] border border-black absolute top-2 left-2 shadow-inner"></div>
+            <div class="w-3 h-3 rounded-full bg-[#3f3f46] border border-black absolute top-2 right-2 shadow-inner"></div>
+            <div class="w-3 h-3 rounded-full bg-[#3f3f46] border border-black absolute bottom-2 left-2 shadow-inner"></div>
+            <div class="w-3 h-3 rounded-full bg-[#3f3f46] border border-black absolute bottom-2 right-2 shadow-inner"></div>
+
+            <!-- Kiri (6 kolom): 2x3 Tombol Utama (EMERG, EMERG, RST STOP / RTS, PS, ALM/CAN) -->
+            <div class="col-span-6 flex flex-col justify-between gap-8 pl-1">
+              <div class="grid grid-cols-3 gap-3 items-center text-center">
+                <div class="flex flex-col items-center">
+                  <span class="text-[10px] font-extrabold mb-1">EMERG</span>
+                  <button onclick="sendCallFromConsole('ralok','EMER')" class="hw-btn w-12 h-12 rounded-full bg-red-600 border-2 border-black ring-2 ring-white"></button>
+                </div>
+                <div class="flex flex-col items-center">
+                  <span class="text-[10px] font-extrabold mb-1">EMERG</span>
+                  <button onclick="sendCallFromConsole('ralok','EMER')" class="hw-btn w-12 h-12 rounded-full bg-red-600 border-2 border-black ring-2 ring-white"></button>
+                </div>
+                <div class="flex flex-col items-center">
+                  <span class="text-[10px] font-extrabold mb-1">RST STOP</span>
+                  <button onclick="ralokResetStop()" class="hw-btn w-12 h-12 rounded-full bg-yellow-400 border-2 border-black ring-2 ring-white"></button>
+                </div>
+              </div>
+
+              <div class="grid grid-cols-3 gap-3 items-center text-center">
+                <div class="flex flex-col items-center">
+                  <span class="text-[10px] font-extrabold mb-1">RTS</span>
+                  <button onclick="sendCallFromConsole('ralok','RTS')" class="hw-btn w-12 h-12 rounded-full bg-blue-600 border-2 border-black ring-2 ring-white"></button>
+                </div>
+                <div class="flex flex-col items-center">
+                  <span class="text-[10px] font-extrabold mb-1">PS</span>
+                  <button onclick="sendCallFromConsole('ralok','PC')" class="hw-btn w-12 h-12 rounded-full bg-emerald-600 border-2 border-black ring-2 ring-white"></button>
+                </div>
+                <div class="flex flex-col items-center">
+                  <span class="text-[10px] font-extrabold mb-1">ALM/CAN</span>
+                  <button onclick="cancelCallFromConsole('ralok')" class="hw-btn w-12 h-12 rounded-full bg-[#222] border-2 border-black ring-2 ring-white"></button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Tengah (2 kolom): VOLUME (Atas) -> Indikator BUSY/STATUS/TX/CALL (Ramping) -> CHANNEL (Bawah) -->
+            <div class="col-span-2 flex flex-col items-center justify-between gap-2.5 text-center">
+              <div class="flex flex-col items-center">
+                <span class="text-[10px] font-extrabold mb-1">VOLUME</span>
+                <input type="range" min="0" max="1" step="0.05" value="0.7" oninput="setVolume(this.value)" class="w-16 accent-black cursor-pointer" />
+                <div class="flex justify-between w-16 text-[8px] font-bold mt-0.5"><span>MIN</span><span>MAX</span></div>
+              </div>
+
+              <div class="flex flex-col gap-0.5 w-[76px] mx-auto">
+                <div id="ralok-ind-busy" class="ind-box ind-busy-off !text-[8.5px] !py-[2px]">BUSY</div>
+                <div id="ralok-ind-status" class="ind-box ind-status-off !text-[8.5px] !py-[2px]">STATUS</div>
+                <div id="ralok-ind-tx" class="ind-box ind-tx-off !text-[8.5px] !py-[2px]">TX</div>
+                <div id="ralok-ind-call" class="ind-box ind-call-off !text-[8.5px] !py-[2px]">CALL</div>
+              </div>
+
+              <div class="flex flex-col items-center">
+                <span class="text-[10px] font-extrabold mb-1">CHANNEL</span>
+                <button onclick="cycleRalokChannel()" class="hw-btn w-12 h-12 rounded-full bg-[#222] border-2 border-black ring-2 ring-white text-white font-mono-tech text-[10px] font-bold">
+                  <span id="ralok-ch-knob">CH1</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Kanan (4 kolom): Speaker Grille (Atas, Tengah) & Panel Hitam Jam Digital 7-Segment (Bawah) -->
+            <div class="col-span-4 flex flex-col items-center justify-between gap-4 h-full pr-1">
+              <div class="speaker-dots-ralok h-24 w-[112px] mx-auto rounded mt-1"></div>
+
+              <div id="ralok-seg-display" class="seg-red font-seg text-2xl font-bold text-center w-full py-2.5 rounded-sm tracking-widest">
+                00:00
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Kanan: Pengaturan Perangkat Radio Lokomotif -->
+      <div class="max-w-sm w-full flex flex-col gap-4">
+        <h2 class="text-sm font-extrabold tracking-wide uppercase">Pengaturan Perangkat Radio Lokomotif</h2>
+        <div class="flex items-center justify-between gap-3">
+          <label class="text-xs font-bold uppercase w-32">ID Ralok</label>
+          <input id="ralok-id-input" type="text" readonly class="flex-1 bg-transparent border-2 border-white px-3 py-1.5 text-center font-mono-tech font-bold text-sm" value="L10" />
+        </div>
+        <div class="flex items-center justify-between gap-3">
+          <label class="text-xs font-bold uppercase w-32">Seri Lokomotif</label>
+          <input id="ralok-name-input" type="text" placeholder="KETIK MANUAL" oninput="syncDeviceProfile('ralok')" class="flex-1 bg-transparent border-2 border-white px-3 py-1.5 text-center font-bold text-xs placeholder:text-slate-300 focus:outline-none focus:border-blue-300" />
+        </div>
+        <div class="flex items-center justify-between gap-3">
+          <label class="text-xs font-bold uppercase w-32">Nama Masinis</label>
+          <input id="ralok-op-input" type="text" placeholder="KETIK MANUAL" oninput="syncDeviceProfile('ralok')" class="flex-1 bg-transparent border-2 border-white px-3 py-1.5 text-center font-bold text-xs placeholder:text-slate-300 focus:outline-none focus:border-blue-300" />
+        </div>
+        <div id="ralok-status-text" class="text-xs font-mono-tech text-slate-200 bg-black/30 p-2.5 rounded border border-white/20">
+          Status: Siaga. Tekan RTS/PC/EMERG untuk memanggil PK.
+        </div>
+        <div class="text-[11px] text-slate-200">
+          💡 Seri Lokomotif & Nama Masinis otomatis tersinkronisasi ke Panel PK. Tahan tombol keyboard <b>Y</b> untuk PTT.
+        </div>
+      </div>
+    </main>
+  </section>
+
+  <script>
+    // =========================================================
+    // STATE GLOBAL
+    // =========================================================
+    let currentRole = null; // 'pk' | 'ws' | 'ralok'
+    let audioCtx = null;
+    let masterVol = 0.7;
+    let wsIdCounter = 101;
+    let activeChannelIdx = 0;
+    const ralokChannels = ['CH 1', 'CH 2', 'CH 3', 'CH 16', 'CH 17'];
+    let showSegClock = true;
+
+    // PeerJS State
+    let peer = null;
+    let conns = [];
+
+    // PK Tables
+    let pkCalls = [];        // { time, id, name, type, stat, operator }
+    let pkActive = [];       // { id, name, stat, operator, role }
+    let selCallIdx = -1;
+    let selActiveIdx = -1;
+
+    // Audio Elements (file eksternal opsional di folder yang sama)
+    const sfxReq = new Audio('Reqcall.mp3');
+    const sfxBuzzer = new Audio('Buzzerbeep.mp3');
+    sfxBuzzer.loop = true;
+
+    // =========================================================
+    // WEB AUDIO API FALLBACK (Jika file .mp3 belum tersedia)
+    // =========================================================
+    function ensureAudioCtx() {
+      if (!audioCtx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (AC) audioCtx = new AC();
+      }
+      if (audioCtx && audioCtx.state === 'suspended') {
+        audioCtx.resume().catch(() => {});
+      }
+    }
+
+    function setVolume(v) {
+      masterVol = parseFloat(v);
+      sfxReq.volume = masterVol;
+      sfxBuzzer.volume = masterVol;
+    }
+
+    function synthBeep(freq, delay, dur) {
+      ensureAudioCtx();
+      if (!audioCtx) return;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = 'sine';
+      osc.frequency.value = freq;
+      const t = audioCtx.currentTime + delay;
+      gain.gain.setValueAtTime(0.001, t);
+      gain.gain.exponentialRampToValueAtTime(Math.max(0.01, masterVol * 0.2), t + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + dur);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start(t);
+      osc.stop(t + dur + 0.02);
+    }
+
+    let buzzerSynthTimer = null;
+
+    function playReqCallTone() {
+      setBusyOnAll(true);
+      sfxReq.currentTime = 0;
+      sfxReq.play().catch(() => {
+        synthBeep(880, 0, 0.35);
+        synthBeep(660, 0.45, 0.25);
+      });
+    }
+
+    function playAnswerCallTone() {
+      // Pastikan buzzer dimatikan terlebih dahulu dan hanya memutar Reqcall
+      stopBuzzer();
+      playReqCallTone();
+      setTimeout(() => setBusyOnAll(false), 900);
+    }
+
+    function startBuzzer() {
+      stopBuzzer();
+      sfxBuzzer.currentTime = 0;
+      sfxBuzzer.play().catch(() => {
+        buzzerSynthTimer = setInterval(() => synthBeep(1400, 0, 0.12), 650);
+      });
+      if (currentRole === 'pk') {
+        document.getElementById('pk-alarm-pill').classList.remove('hidden');
+      }
+    }
+
+    function stopBuzzer() {
+      sfxBuzzer.pause();
+      sfxBuzzer.currentTime = 0;
+      if (buzzerSynthTimer) {
+        clearInterval(buzzerSynthTimer);
+        buzzerSynthTimer = null;
+      }
+      const pill = document.getElementById('pk-alarm-pill');
+      if (pill) pill.classList.add('hidden');
+    }
+
+    // =========================================================
+    // TOAST & CLOCK
+    // =========================================================
+    function toast(msg, type = 'info') {
+      const box = document.getElementById('toast-container');
+      const el = document.createElement('div');
+      const cls = {
+        info: 'bg-slate-900 border-slate-500 text-white',
+        success: 'bg-emerald-900 border-emerald-400 text-emerald-100',
+        danger: 'bg-red-900 border-red-400 text-white'
+      };
+      el.className = `pointer-events-auto border rounded-md px-3 py-2 text-xs font-semibold shadow-lg ${cls[type] || cls.info}`;
+      el.textContent = msg;
+      box.appendChild(el);
+      setTimeout(() => el.remove(), 3000);
+    }
+
+    function getTimeStr(sec = true) {
+      const d = new Date();
+      const hh = String(d.getHours()).padStart(2, '0');
+      const mm = String(d.getMinutes()).padStart(2, '0');
+      const ss = String(d.getSeconds()).padStart(2, '0');
+      return sec ? `${hh}:${mm}:${ss}` : `${hh}:${mm}`;
+    }
+
+    setInterval(() => {
+      const tFull = getTimeStr(true);
+      const tShort = getTimeStr(false);
+      document.getElementById('pk-clock-big').textContent = tFull;
+      document.getElementById('pk-clock-small').textContent = tFull;
+      document.getElementById('ws-clock').textContent = tShort;
+      const wsClockImg = document.getElementById('ws-clock-img');
+      if (wsClockImg) wsClockImg.textContent = tShort;
+      if (showSegClock) {
+        document.getElementById('ralok-seg-display').textContent = tShort;
+        const ralokSegImg = document.getElementById('ralok-seg-img');
+        if (ralokSegImg) ralokSegImg.textContent = tShort;
+      }
+    }, 1000);
+
+    // =========================================================
+    // NAVIGASI & INISIALISASI PERAN
+    // =========================================================
+    function randomRalokId() {
+      return 'L' + (Math.floor(Math.random() * 641) + 10); // L10 - L650
+    }
+
+    function openRole(role) {
+      ensureAudioCtx();
+      currentRole = role;
+      document.getElementById('screen-home').classList.add('hidden');
+      document.getElementById('screen-pk').classList.toggle('hidden', role !== 'pk');
+      document.getElementById('screen-ws').classList.toggle('hidden', role !== 'ws');
+      document.getElementById('screen-ralok').classList.toggle('hidden', role !== 'ralok');
+
+      if (role === 'ws') {
+        document.getElementById('ws-id-input').value = String(wsIdCounter++);
+      } else if (role === 'ralok') {
+        document.getElementById('ralok-id-input').value = randomRalokId();
+      } else if (role === 'pk') {
+        renderPkTables();
+      }
+
+      initPeer(role);
+    }
+
+    function goHome() {
+      stopBuzzer();
+      if (peer) { try { peer.destroy(); } catch (e) {} peer = null; }
+      conns = [];
+      currentRole = null;
+      document.getElementById('screen-pk').classList.add('hidden');
+      document.getElementById('screen-ws').classList.add('hidden');
+      document.getElementById('screen-ralok').classList.add('hidden');
+      document.getElementById('screen-home').classList.remove('hidden');
+    }
+
+    // =========================================================
+    // PEERJS (WEBRTC DATA CHANNEL)
+    // =========================================================
+    function initPeer(role) {
+      const room = (document.getElementById('global-room-id').value || 'kai-daop1-demo').trim().replace(/[^a-zA-Z0-9_-]/g, '');
+      const pill = document.getElementById('pk-peer-pill');
+      if (typeof Peer === 'undefined') {
+        if (pill) pill.textContent = 'Peer: Mode Lokal';
+        return;
+      }
+      try {
+        const myId = role === 'pk' ? `${room}-pk` : `${room}-${role}-${Math.floor(Math.random()*900+100)}`;
+        peer = new Peer(myId);
+        peer.on('open', () => {
+          if (pill) pill.textContent = `Peer Online (${room})`;
+          if (role !== 'pk') {
+            const c = peer.connect(`${room}-pk`);
+            setupConn(c);
+          }
+        });
+        peer.on('connection', (c) => setupConn(c));
+        peer.on('error', () => {
+          if (pill) pill.textContent = 'Peer: Mode Lokal';
+        });
+      } catch (e) {
+        if (pill) pill.textContent = 'Peer: Mode Lokal';
+      }
+    }
+
+    function setupConn(c) {
+      conns.push(c);
+      c.on('open', () => {
+        if (currentRole !== 'pk') syncDeviceProfile(currentRole);
+      });
+      c.on('data', (msg) => handleNetMsg(msg));
+    }
+
+    function broadcast(msg) {
+      conns.forEach(c => {
+        if (c.open) { try { c.send(msg); } catch (e) {} }
+      });
+    }
+
+    // Sinkronisasi Real-Time Nama Stasiun / Seri Lokomotif / Operator ke Panel PK
+    function syncDeviceProfile(role) {
+      if (role === 'ws') {
+        const id = document.getElementById('ws-id-input').value;
+        const name = document.getElementById('ws-name-input').value.trim() || 'Stasiun WS';
+        const op = document.getElementById('ws-op-input').value.trim() || 'PPKA';
+        document.getElementById('ws-label-stasiun').textContent = name.toUpperCase();
+        const imgLabel = document.getElementById('ws-label-stasiun-img');
+        if (imgLabel) imgLabel.textContent = name.toUpperCase();
+        broadcast({ action: 'UPDATE_INFO', id, name, operator: op, role: 'ws' });
+      } else if (role === 'ralok') {
+        const id = document.getElementById('ralok-id-input').value;
+        const name = document.getElementById('ralok-name-input').value.trim() || 'Lokomotif';
+        const op = document.getElementById('ralok-op-input').value.trim() || 'Masinis';
+        broadcast({ action: 'UPDATE_INFO', id, name, operator: op, role: 'ralok' });
+      }
+    }
+
+    function upsertActiveDevice(id, name, operator, role) {
+      const idx = pkActive.findIndex(x => x.id === id);
+      const obj = { id, name, stat: 'OK', operator, role };
+      if (idx >= 0) pkActive[idx] = obj;
+      else pkActive.push(obj);
+
+      // Perbarui juga nama/operator pada Call Display jika ID sama
+      pkCalls.forEach(c => {
+        if (c.id === id) {
+          c.name = name;
+          c.operator = operator;
+        }
+      });
+      renderPkTables();
+    }
+
+    function handleNetMsg(msg) {
+      if (!msg || !msg.action) return;
+
+      if ((msg.action === 'REGISTER' || msg.action === 'UPDATE_INFO') && currentRole === 'pk') {
+        upsertActiveDevice(msg.id, msg.name, msg.operator, msg.role);
+      } else if (msg.action === 'CALL_REQ') {
+        playReqCallTone();
+        if (currentRole === 'pk') {
+          upsertActiveDevice(msg.id, msg.name, msg.operator, msg.role || 'ws');
+          pkCalls.unshift({ time: getTimeStr(false), id: msg.id, name: msg.name, type: msg.type, stat: 'ACK', operator: msg.operator });
+          selCallIdx = 0;
+          document.getElementById('pk-led-call').className = 'pk-led pk-led-green blink-fast';
+          startBuzzer();
+          renderPkTables();
+        }
+      } else if (msg.action === 'PK_ANSWER') {
+        playReqCallTone();
+        if (currentRole !== 'pk') {
+          const myId = currentRole === 'ws' ? document.getElementById('ws-id-input').value : document.getElementById('ralok-id-input').value;
+          if (msg.targetId === myId) {
+            setInd(currentRole, 'status', true, true); // STATUS berkedip setelah dijawab PK
+            startBuzzer();
+          }
+        }
+      } else if (msg.action === 'PK_CALL') {
+        playReqCallTone();
+        if (currentRole !== 'pk') {
+          const myId = currentRole === 'ws' ? document.getElementById('ws-id-input').value : document.getElementById('ralok-id-input').value;
+          if (msg.targetId === myId || msg.targetId === 'LW' || (msg.targetId === 'W' && currentRole === 'ws') || (msg.targetId === 'L' && currentRole === 'ralok')) {
+            setInd(currentRole, 'call', true, true); // CALL berkedip saat dipanggil PK
+            startBuzzer();
+          }
+        }
+      } else if (msg.action === 'CANCEL') {
+        stopBuzzer();
+        if (currentRole !== 'pk') {
+          setInd(currentRole, 'status', false);
+          setInd(currentRole, 'call', false);
+        }
+        playAnswerCallTone();
+      } else if (msg.action === 'PTT_ON') {
+        setBusyOnAll(true);
+      } else if (msg.action === 'PTT_OFF') {
+        setBusyOnAll(false);
+      }
+    }
+
+    // =========================================================
+    // INDIKATOR & PTT (TERMASUK KEYBIND Y)
+    // =========================================================
+    function setBusyOnAll(isOn) {
+      document.getElementById('pk-led-busy').className = isOn ? 'pk-led pk-led-yellow' : 'pk-led';
+      document.getElementById('ws-ind-busy').className = isOn ? 'ind-box ind-busy-on' : 'ind-box ind-busy-off';
+      document.getElementById('ralok-ind-busy').className = isOn ? 'ind-box ind-busy-on' : 'ind-box ind-busy-off';
+      const wsBusyImg = document.getElementById('ws-ind-busy-img');
+      if (wsBusyImg) wsBusyImg.className = `ind-box !text-[6px] !py-[1px] ${isOn ? 'ind-busy-on' : 'ind-busy-off'}`;
+      const rlBusyImg = document.getElementById('ralok-ind-busy-img');
+      if (rlBusyImg) rlBusyImg.className = `ind-box !text-[6px] !py-[1px] ${isOn ? 'ind-busy-on' : 'ind-busy-off'}`;
+    }
+
+    function setInd(role, kind, on, blink = false) {
+      const el = document.getElementById(`${role}-ind-${kind}`);
+      if (el) {
+        el.className = `ind-box ind-${kind}-${on ? 'on' : 'off'}${blink ? ' blink-fast' : ''}`;
+      }
+      const elImg = document.getElementById(`${role}-ind-${kind}-img`);
+      if (elImg) {
+        elImg.className = `ind-box !text-[6px] !py-[1px] ind-${kind}-${on ? 'on' : 'off'}${blink ? ' blink-fast' : ''}`;
+      }
+    }
+
+    function startPTT(role) {
+      ensureAudioCtx();
+      stopBuzzer();
+      setBusyOnAll(true);
+      if (role === 'pk') {
+        document.getElementById('pk-led-tx').className = 'pk-led pk-led-red';
+        document.getElementById('pk-ptt-btn').classList.add('pressed');
+      } else {
+        setInd(role, 'tx', true);
+        setInd(role, 'status', false); // STATUS mati saat PTT digunakan
+        setInd(role, 'call', false);   // CALL mati saat PTT digunakan
+        const pttBtn = document.getElementById(`${role}-ptt-btn`);
+        if (pttBtn) pttBtn.classList.add('pressed');
+        document.getElementById(`${role}-status-text`).textContent = 'TX Aktif — Komunikasi terbuka tersambung...';
+      }
+      broadcast({ action: 'PTT_ON', role });
+    }
+
+    function stopPTT(role) {
+      setBusyOnAll(false);
+      if (role === 'pk') {
+        document.getElementById('pk-led-tx').className = 'pk-led';
+        document.getElementById('pk-ptt-btn').classList.remove('pressed');
+      } else {
+        setInd(role, 'tx', false);
+        const pttBtn = document.getElementById(`${role}-ptt-btn`);
+        if (pttBtn) pttBtn.classList.remove('pressed');
+        document.getElementById(`${role}-status-text`).textContent = 'RX / Siaga mendengarkan kanal terbuka.';
+      }
+      broadcast({ action: 'PTT_OFF', role });
+    }
+
+    // =========================================================
+    // ALUR KONSOL WS & RALOK
+    // =========================================================
+    function sendCallFromConsole(role, type) {
+      const id = document.getElementById(`${role}-id-input`).value;
+      const name = document.getElementById(`${role}-name-input`).value.trim() || (role === 'ws' ? 'Stasiun WS' : 'Lokomotif');
+      const operator = document.getElementById(`${role}-op-input`).value.trim() || (role === 'ws' ? 'PPKA' : 'Masinis');
+
+      setInd(role, 'status', true, false); // STATUS menyala tenang
+      playReqCallTone();
+      document.getElementById(`${role}-status-text`).textContent = `Memanggil Pusdalopka (${type})... Menunggu dijawab.`;
+      broadcast({ action: 'CALL_REQ', id, name, type, operator, role });
+      toast(`${id} mengirim panggilan ${type}`, type === 'EMER' ? 'danger' : 'info');
+    }
+
+    function cancelCallFromConsole(role) {
+      stopBuzzer();
+      setInd(role, 'status', false);
+      setInd(role, 'call', false);
+      document.getElementById(`${role}-status-text`).textContent = 'Panggilan selesai / dibatalkan.';
+      playAnswerCallTone();
+      broadcast({ action: 'CANCEL' });
+    }
+
+    function ralokResetStop() {
+      setInd('ralok', 'call', false);
+      toast('RST STOP ditekan', 'success');
+    }
+
+    function cycleRalokChannel() {
+      activeChannelIdx = (activeChannelIdx + 1) % ralokChannels.length;
+      const ch = ralokChannels[activeChannelIdx];
+      const knob = document.getElementById('ralok-ch-knob');
+      if (knob) knob.textContent = ch.replace(' ', '');
+      const seg = document.getElementById('ralok-seg-display');
+      const segImg = document.getElementById('ralok-seg-img');
+      showSegClock = false;
+      if (seg) seg.textContent = ch;
+      if (segImg) segImg.textContent = ch;
+      synthBeep(950, 0, 0.06);
+      setTimeout(() => {
+        showSegClock = true;
+        const t = getTimeStr(false);
+        if (seg) seg.textContent = t;
+        if (segImg) segImg.textContent = t;
+      }, 1800);
+    }
+
+    // =========================================================
+    // PANEL PUSDALOPKA (PK)
+    // =========================================================
+    function renderPkTables() {
+      const cBody = document.getElementById('pk-call-body');
+      cBody.innerHTML = '';
+      pkCalls.forEach((c, i) => {
+        const tr = document.createElement('tr');
+        tr.className = `cursor-pointer ${i === selCallIdx ? 'pk-row-selected' : 'hover:bg-blue-50 text-slate-900'}`;
+        tr.onclick = () => { selCallIdx = i; renderPkTables(); };
+        tr.ondblclick = () => pkAnswerCall(i);
+        tr.innerHTML = `
+          <td class="px-2 py-1">${c.time}</td>
+          <td class="px-2 py-1 font-bold">${c.id}</td>
+          <td class="px-2 py-1">${c.name}</td>
+          <td class="px-2 py-1 font-bold">${c.type}</td>
+          <td class="px-2 py-1">${c.stat}</td>
+          <td class="px-2 py-1">${c.operator}</td>
+        `;
+        cBody.appendChild(tr);
+      });
+
+      const aBody = document.getElementById('pk-active-body');
+      aBody.innerHTML = '';
+      pkActive.forEach((u, i) => {
+        const tr = document.createElement('tr');
+        tr.className = `cursor-pointer ${i === selActiveIdx ? 'pk-row-selected' : 'hover:bg-blue-50 text-slate-900'}`;
+        tr.onclick = () => { selActiveIdx = i; renderPkTables(); };
+        tr.ondblclick = () => pkCallFromActive(i);
+        tr.innerHTML = `
+          <td class="px-2 py-1 font-bold">■ ${u.id}</td>
+          <td class="px-2 py-1">${u.name}</td>
+          <td class="px-2 py-1">${u.stat}</td>
+          <td class="px-2 py-1">${u.operator}</td>
+        `;
+        aBody.appendChild(tr);
+      });
+
+      document.getElementById('pk-active-count').textContent = pkActive.length;
+    }
+
+    function pkAnswerCall(idx) {
+      if (!pkCalls[idx]) return;
+      stopBuzzer();
+      pkCalls[idx].stat = 'ANS';
+      document.getElementById('pk-led-call').className = 'pk-led pk-led-green';
+      playReqCallTone();
+      broadcast({ action: 'PK_ANSWER', targetId: pkCalls[idx].id });
+      renderPkTables();
+      toast(`Menjawab panggilan ${pkCalls[idx].id}`, 'success');
+    }
+
+    function pkCallFromActive(idx) {
+      const u = pkActive[idx];
+      if (!u) return;
+      pkCalls.unshift({ time: getTimeStr(false), id: u.id, name: u.name, type: 'OG', stat: 'OK', operator: u.operator });
+      selCallIdx = 0;
+      playReqCallTone();
+      broadcast({ action: 'PK_CALL', targetId: u.id });
+      renderPkTables();
+      toast(`Memanggil ${u.id} - ${u.name}`, 'info');
+    }
+
+    function pkSendCallFromInput() {
+      const id = document.getElementById('pk-sendcall-input').value.trim().toUpperCase();
+      if (!id) return;
+      const found = pkActive.find(x => x.id.toUpperCase() === id);
+      pkCalls.unshift({ time: getTimeStr(false), id, name: found ? found.name : id, type: 'OG', stat: 'OK', operator: found ? found.operator : 'ALL' });
+      selCallIdx = 0;
+      playReqCallTone();
+      broadcast({ action: 'PK_CALL', targetId: id });
+      document.getElementById('pk-sendcall-input').value = '';
+      renderPkTables();
+    }
+
+    function pkCancelAlarm() { stopBuzzer(); toast('F3: Buzzer dimatikan'); }
+    function pkCancelCall() {
+      stopBuzzer();
+      if (selCallIdx >= 0 && pkCalls[selCallIdx]) {
+        pkCalls.splice(selCallIdx, 1);
+        selCallIdx = -1;
+      }
+      document.getElementById('pk-led-call').className = 'pk-led';
+      playAnswerCallTone();
+      broadcast({ action: 'CANCEL' });
+      renderPkTables();
+    }
+    function pkAddFromCall() {
+      if (selCallIdx < 0 || !pkCalls[selCallIdx]) return;
+      const c = pkCalls[selCallIdx];
+      if (!pkActive.some(x => x.id === c.id)) pkActive.push({ id: c.id, name: c.name, stat: 'OK', operator: c.operator });
+      renderPkTables();
+    }
+    function pkDeleteActive() {
+      if (selActiveIdx < 0) return;
+      pkActive.splice(selActiveIdx, 1);
+      selActiveIdx = -1;
+      renderPkTables();
+    }
+    function pkInitPoll() {
+      pkActive.forEach(x => x.stat = 'POLL');
+      renderPkTables();
+      setTimeout(() => { pkActive.forEach(x => x.stat = 'OK'); renderPkTables(); }, 900);
+    }
+    function pkPollUnit() {
+      if (selActiveIdx < 0) return;
+      pkActive[selActiveIdx].stat = 'POLL';
+      renderPkTables();
+      setTimeout(() => { if (pkActive[selActiveIdx]) pkActive[selActiveIdx].stat = 'OK'; renderPkTables(); }, 800);
+    }
+    function pkTrainStop() {
+      playReqCallTone();
+      toast('F9 TRAIN STOP dikirim!', 'danger');
+    }
+    function pkEmergency() {
+      playReqCallTone();
+      broadcast({ action: 'PK_CALL', targetId: 'LW' });
+      toast('F10 EMERGENCY CALL disiarkan!', 'danger');
+    }
+
+    // =========================================================
+    // KEYBOARD SHORTCUTS (Enter, F1, F3-F10, Y = PTT, Space = PTT)
+    // =========================================================
+    window.addEventListener('keydown', (e) => {
+      if (document.activeElement.tagName === 'INPUT') return;
+
+      if (e.key === 'y' || e.key === 'Y') {
+        if (!e.repeat && currentRole) startPTT(currentRole);
+        return;
+      }
+
+      if (currentRole === 'pk') {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          if (selCallIdx >= 0) pkAnswerCall(selCallIdx);
+          else if (selActiveIdx >= 0) pkCallFromActive(selActiveIdx);
+        } else if (e.code === 'Space') {
+          if (!e.repeat) { e.preventDefault(); startPTT('pk'); }
+        } else if (e.key === 'F1') { e.preventDefault(); document.getElementById('help-modal').classList.remove('hidden'); }
+        else if (e.key === 'F3') { e.preventDefault(); pkCancelAlarm(); }
+        else if (e.key === 'F4') { e.preventDefault(); pkCancelCall(); }
+        else if (e.key === 'F5') { e.preventDefault(); pkAddFromCall(); }
+        else if (e.key === 'F6') { e.preventDefault(); pkDeleteActive(); }
+        else if (e.key === 'F7') { e.preventDefault(); pkInitPoll(); }
+        else if (e.key === 'F8') { e.preventDefault(); pkPollUnit(); }
+        else if (e.key === 'F9') { e.preventDefault(); pkTrainStop(); }
+        else if (e.key === 'F10') { e.preventDefault(); pkEmergency(); }
+      }
+    });
+
+    window.addEventListener('keyup', (e) => {
+      if (e.key === 'y' || e.key === 'Y') {
+        if (currentRole) stopPTT(currentRole);
+      } else if (e.code === 'Space' && currentRole === 'pk') {
+        stopPTT('pk');
+      }
+    });
+  </script>
+</body>
+</html>
