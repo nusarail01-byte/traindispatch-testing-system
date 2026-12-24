@@ -153,7 +153,7 @@
     <div class="max-w-5xl w-full">
       <div class="text-center mb-8">
         <div class="inline-block px-3 py-1 rounded-full bg-orange-500/20 border border-orange-500/40 text-orange-300 text-xs font-bold tracking-wider uppercase mb-3">
-          TRAINDISPATCHING SYSTEM TESTER
+          TRAINDISPATCHING SYSTEM TESTER V6
         </div>
         <h1 class="text-3xl sm:text-4xl font-extrabold tracking-tight">
           Radio <span class="text-orange-500">Traindispatching</span> System
@@ -170,7 +170,7 @@
       <div class="grid md:grid-cols-3 gap-5">
         <button onclick="openRole('pk')" class="text-left bg-slate-800/90 hover:bg-slate-700/90 border border-slate-600 hover:border-emerald-400 rounded-2xl p-6 transition shadow-xl flex flex-col justify-between group">
           <div>
-            <div class="text-3xl mb-3">🖥️</div>
+            <div class="text-3xl mb-3"></div>
             <h2 class="text-lg font-bold text-white group-hover:text-emerald-300">Pusdalopka / PK</h2>
             <p class="text-xs font-mono-tech text-emerald-400 mt-1">Operation Control Terminal</p>
             <p class="text-xs text-slate-300 mt-3 leading-relaxed">
@@ -182,7 +182,7 @@
 
         <button onclick="openRole('ws')" class="text-left bg-slate-800/90 hover:bg-slate-700/90 border border-slate-600 hover:border-orange-400 rounded-2xl p-6 transition shadow-xl flex flex-col justify-between group">
           <div>
-            <div class="text-3xl mb-3">🏛️</div>
+            <div class="text-3xl mb-3"></div>
             <h2 class="text-lg font-bold text-white group-hover:text-orange-300">Waystation (PPKA)</h2>
             <p class="text-xs font-mono-tech text-orange-400 mt-1">Konsol Stasiun (ID mulai 101)</p>
             <p class="text-xs text-slate-300 mt-3 leading-relaxed">
@@ -194,7 +194,7 @@
 
         <button onclick="openRole('ralok')" class="text-left bg-slate-800/90 hover:bg-slate-700/90 border border-slate-600 hover:border-blue-400 rounded-2xl p-6 transition shadow-xl flex flex-col justify-between group">
           <div>
-            <div class="text-3xl mb-3">🚆</div>
+            <div class="text-3xl mb-3"></div>
             <h2 class="text-lg font-bold text-white group-hover:text-blue-300">Radio Lokomotif (Masinis)</h2>
             <p class="text-xs font-mono-tech text-blue-400 mt-1">Konsol Kabin (ID acak L10–L650)</p>
             <p class="text-xs text-slate-300 mt-3 leading-relaxed">
@@ -701,6 +701,7 @@
     let mediaCalls = [];
     let remoteAudios = [];
     let remoteGainNodes = [];
+    let reconnectTimer = null;
     // PK Table State
     let pkCalls = [];
     let pkActive = [];
@@ -798,6 +799,10 @@
 
     function goHome() {
       stopBuzzer();
+      if (reconnectTimer) {
+        clearInterval(reconnectTimer);
+        reconnectTimer = null;
+      }
       if (currentRole) {
         stopPTT(currentRole);
       }
@@ -953,25 +958,25 @@
         lowpass.type = 'lowpass';
         lowpass.frequency.value = 3200;
 
-        // 2. Angkat vokal tengah agar terdengar tegas / mengglegar
+        // 2. Mid-boost agar vokal tegas & mengglegar khas HT
         const midBoost = audioCtx.createBiquadFilter();
         midBoost.type = 'peaking';
         midBoost.frequency.value = 1500;
-        midBoost.Q.value = 1.1;
-        midBoost.gain.value = 7;
+        midBoost.Q.value = 1.2;
+        midBoost.gain.value = 6;
 
-        // 3. Soft clipping halus khas radio VHF
+        // 3. Soft clipping ringan khas speaker HT
         const shaper = audioCtx.createWaveShaper();
-        shaper.curve = makeRadioDistortionCurve(16);
+        shaper.curve = makeRadioDistortionCurve(18);
         shaper.oversample = '2x';
 
-        // 4. Kompresor agar suara keras & stabil
-        const comp = audioCtx.createDynamicsCompressor();
-        comp.threshold.value = -24;
-        comp.knee.value = 12;
-        comp.ratio.value = 8;
-        comp.attack.value = 0.003;
-        comp.release.value = 0.15;
+        // 4. Kompresor & Gain agar volume rata dan keras
+        const compressor = audioCtx.createDynamicsCompressor();
+        compressor.threshold.value = -24;
+        compressor.knee.value = 18;
+        compressor.ratio.value = 6;
+        compressor.attack.value = 0.005;
+        compressor.release.value = 0.1;
 
         const gainNode = audioCtx.createGain();
         gainNode.gain.value = masterVol * 1.4;
@@ -981,8 +986,8 @@
         highpass.connect(lowpass);
         lowpass.connect(midBoost);
         midBoost.connect(shaper);
-        shaper.connect(comp);
-        comp.connect(gainNode);
+        shaper.connect(compressor);
+        compressor.connect(gainNode);
         gainNode.connect(audioCtx.destination);
         return true;
       } catch (e) {
@@ -991,32 +996,68 @@
     }
 
     function setupMediaCall(call) {
+      if (!call) return;
+      mediaCalls = mediaCalls.filter(m => m.peer !== call.peer);
       mediaCalls.push(call);
       call.on('stream', (remoteStream) => {
-        // Elemen audio tetap dibuat agar stream aktif di semua browser (di-mute jika efek Web Audio aktif)
         const audio = document.createElement('audio');
-        audio.autoplay = true;
         audio.srcObject = remoteStream;
+        audio.autoplay = true;
+        audio.playsInline = true;
         const fxOk = attachRadioFx(remoteStream);
+        // Jika Web Audio FX aktif, mute elemen <audio> agar tidak double output
         audio.muted = fxOk;
         audio.volume = masterVol;
         audio.play().catch(() => {});
         remoteAudios.push(audio);
       });
       call.on('close', () => {
-        mediaCalls = mediaCalls.filter(c => c !== call);
+        mediaCalls = mediaCalls.filter(m => m !== call);
       });
+      call.on('error', () => {
+        mediaCalls = mediaCalls.filter(m => m !== call);
+      });
+    }
+
+    function setConnectionStatus(role, text, isOk = false) {
+      if (role === 'pk') {
+        const pill = document.getElementById('pk-peer-pill');
+        if (pill) {
+          pill.textContent = text;
+          pill.className = `ml-auto text-[11px] font-mono-tech font-bold ${isOk ? 'text-emerald-700' : 'text-red-600'}`;
+        }
+      } else {
+        const st = document.getElementById(`${role}-status-text`);
+        if (st) st.textContent = text;
+      }
+    }
+
+    function connectToPK(room, role) {
+      if (!peer || peer.disconnected || peer.destroyed || role === 'pk') return;
+      const alreadyOpen = conns.some(c => c.peer === `${room}-pk` && c.open);
+      if (alreadyOpen) return;
+
+      setConnectionStatus(role, 'Status: Menghubungkan ke Panel PK...', false);
+      const c = peer.connect(`${room}-pk`, { reliable: true });
+      setupConn(c);
+      if (localStream) {
+        const call = peer.call(`${room}-pk`, localStream);
+        if (call) setupMediaCall(call);
+      }
     }
 
     function initPeer(role) {
       const room = 'kai-traindispatching-main';
-      const pill = document.getElementById('pk-peer-pill');
+      if (reconnectTimer) {
+        clearInterval(reconnectTimer);
+        reconnectTimer = null;
+      }
       if (typeof Peer === 'undefined') {
-        if (pill) pill.textContent = 'Peer: Mode Lokal';
+        setConnectionStatus(role, 'Peer: Mode Lokal (PeerJS gagal dimuat)', false);
         return;
       }
       try {
-        const myId = role === 'pk' ? `${room}-pk` : `${room}-${role}-${Math.floor(Math.random()*900+100)}`;
+        const myId = role === 'pk' ? `${room}-pk` : `${room}-${role}-${Math.floor(Math.random()*9000+1000)}`;
         peer = new Peer(myId, {
           debug: 1,
           config: {
@@ -1042,17 +1083,25 @@
             ]
           }
         });
-        peer.on('open', async () => {
-          if (pill) pill.textContent = 'Peer Online (Ruang Bersama)';
-          await initMic();
-          if (role !== 'pk') {
-            const c = peer.connect(`${room}-pk`, { reliable: true });
-            setupConn(c);
-            if (localStream) {
-              const call = peer.call(`${room}-pk`, localStream);
+        peer.on('open', () => {
+          if (role === 'pk') {
+            setConnectionStatus('pk', 'Peer Online — Menunggu Perangkat Lain', true);
+            toast('Panel PK aktif! Siap menerima koneksi Waystation / Ralok.', 'success');
+          } else {
+            // Langsung sambungkan data ke PK tanpa menunggu izin mikrofon
+            connectToPK(room, role);
+            // Auto-reconnect setiap 4 detik jika koneksi ke PK belum terbuka
+            reconnectTimer = setInterval(() => {
+              connectToPK(room, role);
+            }, 4000);
+          }
+          // Minta izin mikrofon di background agar tidak memblokir koneksi data
+          initMic().then((stream) => {
+            if (stream && role !== 'pk' && peer && !peer.destroyed) {
+              const call = peer.call(`${room}-pk`, stream);
               if (call) setupMediaCall(call);
             }
-          }
+          });
         });
         peer.on('connection', (c) => setupConn(c));
         peer.on('call', async (call) => {
@@ -1064,24 +1113,42 @@
         peer.on('error', (err) => {
           if (err && err.type === 'unavailable-id') {
             toast('Panel PK sudah aktif di perangkat/tab lain. Tutup tab PK lama terlebih dahulu.', 'danger');
-            if (pill) pill.textContent = 'Peer: ID PK Sedang Dipakai';
+            setConnectionStatus(role, 'Peer: ID PK Sedang Dipakai', false);
+          } else if (err && err.type === 'peer-unavailable') {
+            setConnectionStatus(role, 'Status: Panel PK belum online. Pastikan 1 orang membuka PK!', false);
           } else {
-            if (pill) pill.textContent = `Peer: Error (${err?.type || 'offline'})`;
+            setConnectionStatus(role, `Peer Error: ${err?.type || 'offline'}`, false);
           }
         });
       } catch (e) {
-        if (pill) pill.textContent = 'Peer: Mode Lokal';
+        setConnectionStatus(role, 'Peer: Mode Lokal', false);
       }
     }
 
     function setupConn(c) {
+      // Hindari duplikasi koneksi ke peer yang sama
+      conns = conns.filter(existing => existing.peer !== c.peer || existing.open);
       conns.push(c);
       c.on('open', () => {
-        if (currentRole !== 'pk') syncDeviceProfile(currentRole);
-        // Jika PK menerima koneksi baru, pastikan saluran suara juga tersambung
-        if (currentRole === 'pk' && peer && localStream && !mediaCalls.some(m => m.peer === c.peer)) {
-          const call = peer.call(c.peer, localStream);
-          if (call) setupMediaCall(call);
+        if (currentRole === 'pk') {
+          setConnectionStatus('pk', `Peer Online — ${conns.filter(x => x.open).length} Perangkat Terhubung`, true);
+          toast('Perangkat baru terhubung ke Panel PK!', 'success');
+          if (peer && localStream && !mediaCalls.some(m => m.peer === c.peer)) {
+            const call = peer.call(c.peer, localStream);
+            if (call) setupMediaCall(call);
+          }
+        } else {
+          setConnectionStatus(currentRole, 'Status: TERHUBUNG KE PK. Siap panggil (RTS/PC/EMERG).', true);
+          toast('Berhasil terhubung ke Panel PK!', 'success');
+          syncDeviceProfile(currentRole);
+        }
+      });
+      c.on('close', () => {
+        conns = conns.filter(x => x !== c);
+        if (currentRole === 'pk') {
+          setConnectionStatus('pk', `Peer Online — ${conns.filter(x => x.open).length} Perangkat Terhubung`, true);
+        } else {
+          setConnectionStatus(currentRole, 'Status: Terputus dari PK. Mencoba sambung ulang...', false);
         }
       });
       c.on('data', (msg) => handleNetMsg(msg));
