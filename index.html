@@ -170,11 +170,11 @@
       <div class="grid md:grid-cols-3 gap-5">
         <button onclick="openRole('pk')" class="text-left bg-slate-800/90 hover:bg-slate-700/90 border border-slate-600 hover:border-emerald-400 rounded-2xl p-6 transition shadow-xl flex flex-col justify-between group">
           <div>
-            <div class="text-3xl mb-3">🖥️</div>
+            <div class="text-3xl mb-3"></div>
             <h2 class="text-lg font-bold text-white group-hover:text-emerald-300">Pusdalopka / PK</h2>
-            <p class="text-xs font-mono-tech text-emerald-400 mt-1">Operation Control Terminal</p>
+            <p class="text-xs font-mono-tech text-emerald-400 mt-1">Operation Control Centre</p>
             <p class="text-xs text-slate-300 mt-3 leading-relaxed">
-              Layar latar putih bergaya OCT dengan shortcut F1–F10, Dispatch Control gelap, tombol merah PTT/SPASI/Y, Call Display, dan Active List murni perangkat online.
+              Layar latar putih bergaya OCC dengan shortcut F1–F10, Dispatch Control gelap, tombol merah PTT/SPASI/Y, Call Display, dan Active List murni perangkat online.
             </p>
           </div>
           <div class="mt-4 text-xs font-bold text-emerald-400">Buka Panel PK →</div>
@@ -182,9 +182,9 @@
 
         <button onclick="openRole('ws')" class="text-left bg-slate-800/90 hover:bg-slate-700/90 border border-slate-600 hover:border-orange-400 rounded-2xl p-6 transition shadow-xl flex flex-col justify-between group">
           <div>
-            <div class="text-3xl mb-3">🏛️</div>
+            <div class="text-3xl mb-3"></div>
             <h2 class="text-lg font-bold text-white group-hover:text-orange-300">Waystation (PPKA)</h2>
-            <p class="text-xs font-mono-tech text-orange-400 mt-1">Konsol Stasiun (ID mulai 101)</p>
+            <p class="text-xs font-mono-tech text-orange-400 mt-1">Konsol Stasiun</p>
             <p class="text-xs text-slate-300 mt-3 leading-relaxed">
               Konsol vertikal dengan dudukan/cradle handset abu-abu, kabel spiral, label oranye nama stasiun, jam digital, dan indikator BUSY/STATUS/TX/CALL.
             </p>
@@ -194,9 +194,9 @@
 
         <button onclick="openRole('ralok')" class="text-left bg-slate-800/90 hover:bg-slate-700/90 border border-slate-600 hover:border-blue-400 rounded-2xl p-6 transition shadow-xl flex flex-col justify-between group">
           <div>
-            <div class="text-3xl mb-3">🚆</div>
+            <div class="text-3xl mb-3"></div>
             <h2 class="text-lg font-bold text-white group-hover:text-blue-300">Radio Lokomotif (Masinis)</h2>
-            <p class="text-xs font-mono-tech text-blue-400 mt-1">Konsol Kabin (ID acak L10–L650)</p>
+            <p class="text-xs font-mono-tech text-blue-400 mt-1">Konsol Kabin</p>
             <p class="text-xs text-slate-300 mt-3 leading-relaxed">
               Konsol horizontal dengan dudukan/cradle handset di atas, kabel spiral, tombol EMERG/RST STOP/RTS/PC/ALM-CAN, knop Volume/Channel, dan layar 7-segment merah.
             </p>
@@ -232,7 +232,7 @@
           ontouchstart="startPTT('pk'); event.preventDefault();" ontouchend="stopPTT('pk'); event.preventDefault();"
           class="hw-btn px-3.5 py-1.5 rounded-md bg-gradient-to-b from-red-500 to-red-700 border border-red-800 text-white font-extrabold text-[11px] tracking-wide flex items-center gap-1"
         >
-          🎙️ PTT / SPASI
+          PUSH TO TALK
         </button>
 
         <!-- Mini Dispatch Control Gelap -->
@@ -501,10 +501,10 @@
           Status: Siaga. Tekan RTS/PC/EMERG untuk memanggil PK.
         </div>
         <button onclick="forceReconnect('ws')" class="text-xs font-bold bg-orange-600 hover:bg-orange-500 text-white py-2 px-3 rounded border border-orange-400 transition">
-          🔄 Hubungkan Ulang ke PK
+           Hubungkan Ulang ke PK
         </button>
         <div class="text-[11px] text-slate-200">
-          💡 Nama Stasiun & PPKA otomatis tersinkronisasi ke Panel PK. Tahan tombol keyboard <b>Y</b> untuk PTT.
+           Nama Stasiun & PPKA otomatis tersinkronisasi ke Panel PK. Tahan tombol keyboard <b>Y</b> untuk PTT.
         </div>
       </div>
     </main>
@@ -679,10 +679,10 @@
           Status: Siaga. Tekan RTS/PC/EMERG untuk memanggil PK.
         </div>
         <button onclick="forceReconnect('ralok')" class="text-xs font-bold bg-blue-600 hover:bg-blue-500 text-white py-2 px-3 rounded border border-blue-400 transition">
-          🔄 Hubungkan Ulang ke PK
+           Hubungkan Ulang ke PK
         </button>
         <div class="text-[11px] text-slate-200">
-          💡 Seri Lokomotif & Nama Masinis otomatis tersinkronisasi ke Panel PK. Tahan tombol keyboard <b>Y</b> untuk PTT.
+           Seri Lokomotif & Nama Masinis otomatis tersinkronisasi ke Panel PK. Tahan tombol keyboard <b>Y</b> untuk PTT.
         </div>
       </div>
     </main>
