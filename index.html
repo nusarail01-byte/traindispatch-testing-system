@@ -153,7 +153,7 @@
     <div class="max-w-5xl w-full">
       <div class="text-center mb-8">
         <div class="inline-block px-3 py-1 rounded-full bg-orange-500/20 border border-orange-500/40 text-orange-300 text-xs font-bold tracking-wider uppercase mb-3">
-          TRAINDISPATCHING RADIO TESTER
+          TRAINDISPATCHING SYSTEM TESTER
         </div>
         <h1 class="text-3xl sm:text-4xl font-extrabold tracking-tight">
           Radio <span class="text-orange-500">Traindispatching</span> System
@@ -700,7 +700,7 @@
     let localStream = null;
     let mediaCalls = [];
     let remoteAudios = [];
-
+    let remoteGainNodes = [];
     // PK Table State
     let pkCalls = [];
     let pkActive = [];
@@ -834,33 +834,8 @@
       sfxReq.volume = masterVol;
       sfxBuzzer.volume = masterVol;
       remoteAudios.forEach(a => { a.volume = masterVol; });
-    }
-
-    function synthBeep(freq, delay, dur) {
-      ensureAudioCtx();
-      if (!audioCtx) return;
-      const osc = audioCtx.createOscillator();
-      const gain = audioCtx.createGain();
-      osc.type = 'sine';
-      osc.frequency.value = freq;
-      const t = audioCtx.currentTime + delay;
-      gain.gain.setValueAtTime(0.001, t);
-      gain.gain.exponentialRampToValueAtTime(Math.max(0.01, masterVol * 0.2), t + 0.015);
-      gain.gain.exponentialRampToValueAtTime(0.001, t + dur);
-      osc.connect(gain);
-      gain.connect(audioCtx.destination);
-      osc.start(t);
-      osc.stop(t + dur + 0.02);
-    }
-
-    let buzzerSynthTimer = null;
-
-    function playReqCallTone() {
-      setBusyOnAll(true);
-      sfxReq.currentTime = 0;
-      sfxReq.play().catch(() => {
-        synthBeep(880, 0, 0.35);
-        synthBeep(660, 0.45, 0.25);
+      remoteGainNodes.forEach(g => {
+        if (audioCtx) g.gain.setTargetAtTime(masterVol * 1.4, audioCtx.currentTime, 0.02);
       });
     }
 
@@ -903,7 +878,14 @@
         return null;
       }
       try {
-        localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+        localStream = await navigator.mediaDevices.getUserMedia({
+          audio: {
+            echoCancellation: true,
+            noiseSuppression: true,
+            autoGainControl: true
+          },
+          video: false
+        });
         // Mulai dalam kondisi mute sampai tombol PTT ditekan
         localStream.getAudioTracks().forEach(t => { t.enabled = false; });
         return localStream;
@@ -913,13 +895,80 @@
       }
     }
 
+    // Rantai Efek Suara HT / Radio VHF (Bandpass + Distorsi Ringan + Kompresor)
+    function makeRadioDistortionCurve(amount = 18) {
+      const n = 256;
+      const curve = new Float32Array(n);
+      const deg = Math.PI / 180;
+      for (let i = 0; i < n; i++) {
+        const x = (i * 2) / n - 1;
+        curve[i] = ((3 + amount) * x * 20 * deg) / (Math.PI + amount * Math.abs(x));
+      }
+      return curve;
+    }
+
+    function attachRadioFx(remoteStream) {
+      ensureAudioCtx();
+      if (!audioCtx) return false;
+      try {
+        const source = audioCtx.createMediaStreamSource(remoteStream);
+
+        // 1. Potong frekuensi terlalu rendah & terlalu tinggi (khas speaker HT)
+        const highpass = audioCtx.createBiquadFilter();
+        highpass.type = 'highpass';
+        highpass.frequency.value = 380;
+
+        const lowpass = audioCtx.createBiquadFilter();
+        lowpass.type = 'lowpass';
+        lowpass.frequency.value = 3200;
+
+        // 2. Angkat vokal tengah agar terdengar tegas / mengglegar
+        const midBoost = audioCtx.createBiquadFilter();
+        midBoost.type = 'peaking';
+        midBoost.frequency.value = 1500;
+        midBoost.Q.value = 1.1;
+        midBoost.gain.value = 7;
+
+        // 3. Soft clipping halus khas radio VHF
+        const shaper = audioCtx.createWaveShaper();
+        shaper.curve = makeRadioDistortionCurve(16);
+        shaper.oversample = '2x';
+
+        // 4. Kompresor agar suara keras & stabil
+        const comp = audioCtx.createDynamicsCompressor();
+        comp.threshold.value = -24;
+        comp.knee.value = 12;
+        comp.ratio.value = 8;
+        comp.attack.value = 0.003;
+        comp.release.value = 0.15;
+
+        const gainNode = audioCtx.createGain();
+        gainNode.gain.value = masterVol * 1.4;
+        remoteGainNodes.push(gainNode);
+
+        source.connect(highpass);
+        highpass.connect(lowpass);
+        lowpass.connect(midBoost);
+        midBoost.connect(shaper);
+        shaper.connect(comp);
+        comp.connect(gainNode);
+        gainNode.connect(audioCtx.destination);
+        return true;
+      } catch (e) {
+        return false;
+      }
+    }
+
     function setupMediaCall(call) {
       mediaCalls.push(call);
       call.on('stream', (remoteStream) => {
+        // Elemen audio tetap dibuat agar stream aktif di semua browser (di-mute jika efek Web Audio aktif)
         const audio = document.createElement('audio');
         audio.autoplay = true;
-        audio.volume = masterVol;
         audio.srcObject = remoteStream;
+        const fxOk = attachRadioFx(remoteStream);
+        audio.muted = fxOk;
+        audio.volume = masterVol;
         audio.play().catch(() => {});
         remoteAudios.push(audio);
       });
@@ -1090,6 +1139,10 @@
       ensureAudioCtx();
       stopBuzzer();
       setBusyOnAll(true);
+      // Redam suara masuk sesaat ketika PTT ditekan agar tidak memantul (half-duplex HT)
+      remoteGainNodes.forEach(g => {
+        if (audioCtx) g.gain.setTargetAtTime(0, audioCtx.currentTime, 0.01);
+      });
       // Buka akses suara mikrofon saat PTT ditekan
       if (!localStream) await initMic();
       if (localStream) {
@@ -1111,6 +1164,10 @@
 
     function stopPTT(role) {
       setBusyOnAll(false);
+      // Kembalikan volume suara masuk saat PTT dilepas
+      remoteGainNodes.forEach(g => {
+        if (audioCtx) g.gain.setTargetAtTime(masterVol * 1.4, audioCtx.currentTime, 0.02);
+      });
       // Mute kembali mikrofon saat PTT dilepas
       if (localStream) {
         localStream.getAudioTracks().forEach(t => { t.enabled = false; });
