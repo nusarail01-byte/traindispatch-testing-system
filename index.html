@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Radio Traindispatching System</title>
+  <title>Radio Traindispatching System - PT KAI</title>
   <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com"></script>
   <!-- PeerJS (WebRTC) -->
@@ -153,7 +153,7 @@
     <div class="max-w-5xl w-full">
       <div class="text-center mb-8">
         <div class="inline-block px-3 py-1 rounded-full bg-orange-500/20 border border-orange-500/40 text-orange-300 text-xs font-bold tracking-wider uppercase mb-3">
-          TRAINDISPATCHING SYSTEM TESTER V6
+          Simulasi Operasional PT KAI
         </div>
         <h1 class="text-3xl sm:text-4xl font-extrabold tracking-tight">
           Radio <span class="text-orange-500">Traindispatching</span> System
@@ -170,7 +170,7 @@
       <div class="grid md:grid-cols-3 gap-5">
         <button onclick="openRole('pk')" class="text-left bg-slate-800/90 hover:bg-slate-700/90 border border-slate-600 hover:border-emerald-400 rounded-2xl p-6 transition shadow-xl flex flex-col justify-between group">
           <div>
-            <div class="text-3xl mb-3"></div>
+            <div class="text-3xl mb-3">🖥️</div>
             <h2 class="text-lg font-bold text-white group-hover:text-emerald-300">Pusdalopka / PK</h2>
             <p class="text-xs font-mono-tech text-emerald-400 mt-1">Operation Control Terminal</p>
             <p class="text-xs text-slate-300 mt-3 leading-relaxed">
@@ -182,7 +182,7 @@
 
         <button onclick="openRole('ws')" class="text-left bg-slate-800/90 hover:bg-slate-700/90 border border-slate-600 hover:border-orange-400 rounded-2xl p-6 transition shadow-xl flex flex-col justify-between group">
           <div>
-            <div class="text-3xl mb-3"></div>
+            <div class="text-3xl mb-3">🏛️</div>
             <h2 class="text-lg font-bold text-white group-hover:text-orange-300">Waystation (PPKA)</h2>
             <p class="text-xs font-mono-tech text-orange-400 mt-1">Konsol Stasiun (ID mulai 101)</p>
             <p class="text-xs text-slate-300 mt-3 leading-relaxed">
@@ -194,7 +194,7 @@
 
         <button onclick="openRole('ralok')" class="text-left bg-slate-800/90 hover:bg-slate-700/90 border border-slate-600 hover:border-blue-400 rounded-2xl p-6 transition shadow-xl flex flex-col justify-between group">
           <div>
-            <div class="text-3xl mb-3"></div>
+            <div class="text-3xl mb-3">🚆</div>
             <h2 class="text-lg font-bold text-white group-hover:text-blue-300">Radio Lokomotif (Masinis)</h2>
             <p class="text-xs font-mono-tech text-blue-400 mt-1">Konsol Kabin (ID acak L10–L650)</p>
             <p class="text-xs text-slate-300 mt-3 leading-relaxed">
@@ -232,7 +232,7 @@
           ontouchstart="startPTT('pk'); event.preventDefault();" ontouchend="stopPTT('pk'); event.preventDefault();"
           class="hw-btn px-3.5 py-1.5 rounded-md bg-gradient-to-b from-red-500 to-red-700 border border-red-800 text-white font-extrabold text-[11px] tracking-wide flex items-center gap-1"
         >
-          PUSH TO TALK
+          🎙️ PTT / SPASI
         </button>
 
         <!-- Mini Dispatch Control Gelap -->
@@ -500,6 +500,9 @@
         <div id="ws-status-text" class="text-xs font-mono-tech text-slate-200 bg-black/30 p-2.5 rounded border border-white/20">
           Status: Siaga. Tekan RTS/PC/EMERG untuk memanggil PK.
         </div>
+        <button onclick="forceReconnect('ws')" class="text-xs font-bold bg-orange-600 hover:bg-orange-500 text-white py-2 px-3 rounded border border-orange-400 transition">
+          🔄 Hubungkan Ulang ke PK
+        </button>
         <div class="text-[11px] text-slate-200">
           💡 Nama Stasiun & PPKA otomatis tersinkronisasi ke Panel PK. Tahan tombol keyboard <b>Y</b> untuk PTT.
         </div>
@@ -675,6 +678,9 @@
         <div id="ralok-status-text" class="text-xs font-mono-tech text-slate-200 bg-black/30 p-2.5 rounded border border-white/20">
           Status: Siaga. Tekan RTS/PC/EMERG untuk memanggil PK.
         </div>
+        <button onclick="forceReconnect('ralok')" class="text-xs font-bold bg-blue-600 hover:bg-blue-500 text-white py-2 px-3 rounded border border-blue-400 transition">
+          🔄 Hubungkan Ulang ke PK
+        </button>
         <div class="text-[11px] text-slate-200">
           💡 Seri Lokomotif & Nama Masinis otomatis tersinkronisasi ke Panel PK. Tahan tombol keyboard <b>Y</b> untuk PTT.
         </div>
@@ -697,6 +703,7 @@
     // PeerJS State
     let peer = null;
     let conns = [];
+    let pendingConn = null;
     let localStream = null;
     let mediaCalls = [];
     let remoteAudios = [];
@@ -1034,16 +1041,37 @@
 
     function connectToPK(room, role) {
       if (!peer || peer.disconnected || peer.destroyed || role === 'pk') return;
-      const alreadyOpen = conns.some(c => c.peer === `${room}-pk` && c.open);
+      const pkId = `${room}-pk`;
+      const alreadyOpen = conns.some(c => c.peer === pkId && c.open);
       if (alreadyOpen) return;
 
+      // Jangan timpa koneksi yang masih proses handshake
+      if (pendingConn && !pendingConn.open) {
+        return;
+      }
+
       setConnectionStatus(role, 'Status: Menghubungkan ke Panel PK...', false);
-      const c = peer.connect(`${room}-pk`, { reliable: true });
+      const c = peer.connect(pkId, { reliable: true });
+      pendingConn = c;
       setupConn(c);
       if (localStream) {
-        const call = peer.call(`${room}-pk`, localStream);
+        const call = peer.call(pkId, localStream);
         if (call) setupMediaCall(call);
       }
+    }
+
+    function forceReconnect(role) {
+      const room = 'kai-traindispatching-main';
+      if (pendingConn) {
+        try { pendingConn.close(); } catch (e) {}
+        pendingConn = null;
+      }
+      if (!peer || peer.destroyed || peer.disconnected) {
+        initPeer(role);
+      } else {
+        connectToPK(room, role);
+      }
+      toast('Mencoba menghubungkan ulang ke PK...', 'info');
     }
 
     function initPeer(role) {
@@ -1051,6 +1079,10 @@
       if (reconnectTimer) {
         clearInterval(reconnectTimer);
         reconnectTimer = null;
+      }
+      if (pendingConn) {
+        try { pendingConn.close(); } catch (e) {}
+        pendingConn = null;
       }
       if (typeof Peer === 'undefined') {
         setConnectionStatus(role, 'Peer: Mode Lokal (PeerJS gagal dimuat)', false);
@@ -1060,11 +1092,12 @@
         const myId = role === 'pk' ? `${room}-pk` : `${room}-${role}-${Math.floor(Math.random()*9000+1000)}`;
         peer = new Peer(myId, {
           debug: 1,
+          secure: true,
           config: {
             iceServers: [
               { urls: 'stun:stun.l.google.com:19302' },
               { urls: 'stun:stun1.l.google.com:19302' },
-              { urls: 'stun:stun2.l.google.com:19302' },
+              { urls: 'stun:stun.cloudflare.com:3478' },
               {
                 urls: 'turn:openrelay.metered.ca:80',
                 username: 'openrelayproject',
@@ -1090,10 +1123,10 @@
           } else {
             // Langsung sambungkan data ke PK tanpa menunggu izin mikrofon
             connectToPK(room, role);
-            // Auto-reconnect setiap 4 detik jika koneksi ke PK belum terbuka
+            // Auto-reconnect setiap 5 detik jika koneksi ke PK belum terbuka
             reconnectTimer = setInterval(() => {
               connectToPK(room, role);
-            }, 4000);
+            }, 5000);
           }
           // Minta izin mikrofon di background agar tidak memblokir koneksi data
           initMic().then((stream) => {
@@ -1102,6 +1135,10 @@
               if (call) setupMediaCall(call);
             }
           });
+        });
+        peer.on('disconnected', () => {
+          setConnectionStatus(role, 'Peer terputus dari server, menyambung ulang...', false);
+          try { peer.reconnect(); } catch (e) {}
         });
         peer.on('connection', (c) => setupConn(c));
         peer.on('call', async (call) => {
@@ -1130,6 +1167,7 @@
       conns = conns.filter(existing => existing.peer !== c.peer || existing.open);
       conns.push(c);
       c.on('open', () => {
+        if (pendingConn === c) pendingConn = null;
         if (currentRole === 'pk') {
           setConnectionStatus('pk', `Peer Online — ${conns.filter(x => x.open).length} Perangkat Terhubung`, true);
           toast('Perangkat baru terhubung ke Panel PK!', 'success');
@@ -1144,12 +1182,16 @@
         }
       });
       c.on('close', () => {
+        if (pendingConn === c) pendingConn = null;
         conns = conns.filter(x => x !== c);
         if (currentRole === 'pk') {
           setConnectionStatus('pk', `Peer Online — ${conns.filter(x => x.open).length} Perangkat Terhubung`, true);
         } else {
           setConnectionStatus(currentRole, 'Status: Terputus dari PK. Mencoba sambung ulang...', false);
         }
+      });
+      c.on('error', () => {
+        if (pendingConn === c) pendingConn = null;
       });
       c.on('data', (msg) => handleNetMsg(msg));
     }
