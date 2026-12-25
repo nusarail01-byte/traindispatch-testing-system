@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Radio Traindispatching System</title>
+  <title>Radio Traindispatching System - PT KAI</title>
   <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com"></script>
   <!-- PeerJS (WebRTC) -->
@@ -127,7 +127,7 @@
   <div id="help-modal" class="hidden fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
     <div class="bg-white text-slate-900 rounded-lg shadow-2xl max-w-xl w-full p-5 border border-slate-300">
       <div class="flex items-center justify-between border-b pb-2 mb-3">
-        <h3 class="font-bold text-base">F1 — Bantuan Operasional OCC Pusdalopka (PK)</h3>
+        <h3 class="font-bold text-base">F1 — Bantuan Operasional OCT Pusdalopka (PK)</h3>
         <button onclick="document.getElementById('help-modal').classList.add('hidden')" class="px-2.5 py-1 text-xs font-bold bg-slate-200 hover:bg-slate-300 rounded">Tutup</button>
       </div>
       <div class="grid sm:grid-cols-2 gap-2 text-xs font-mono-tech">
@@ -153,28 +153,28 @@
     <div class="max-w-5xl w-full">
       <div class="text-center mb-8">
         <div class="inline-block px-3 py-1 rounded-full bg-orange-500/20 border border-orange-500/40 text-orange-300 text-xs font-bold tracking-wider uppercase mb-3">
-          TRAINDISPATCHING SYSTEM COMMUNICATION
+          Simulasi Operasional PT KAI
         </div>
         <h1 class="text-3xl sm:text-4xl font-extrabold tracking-tight">
           Radio <span class="text-orange-500">Traindispatching</span> System
         </h1>
         <p class="text-slate-300 text-sm mt-2 max-w-xl mx-auto">
-          Pilih perangkat komunikasi yang ingin dijalankan, console hanya bisa digunakan apabila tersedia PK yang standby. Website ini dikembangkan oleh Ai dengan Dmy3003 sebagai pembuat prompt.
+          Pilih perangkat komunikasi yang ingin dijalankan. Seluruh perangkat otomatis terhubung ke satu jaringan bersama melalui WebRTC (PeerJS).
         </p>
         <div class="mt-4 inline-flex items-center gap-2 bg-black/40 border border-slate-600 rounded-lg px-3 py-1.5 text-xs font-mono-tech">
-          <span class="text-emerald-400"></span>
-          <span class="text-slate-200 font-bold">Jaringan Terkoneksi</span>
+          <span class="text-emerald-400">●</span>
+          <span class="text-slate-200 font-bold">Mode 1 Ruang Bersama (Otomatis Terhubung)</span>
         </div>
       </div>
 
       <div class="grid md:grid-cols-3 gap-5">
         <button onclick="openRole('pk')" class="text-left bg-slate-800/90 hover:bg-slate-700/90 border border-slate-600 hover:border-emerald-400 rounded-2xl p-6 transition shadow-xl flex flex-col justify-between group">
           <div>
-            <div class="text-3xl mb-3"></div>
+            <div class="text-3xl mb-3">🖥️</div>
             <h2 class="text-lg font-bold text-white group-hover:text-emerald-300">Pusdalopka / PK</h2>
-            <p class="text-xs font-mono-tech text-emerald-400 mt-1">Operation Control Centre</p>
+            <p class="text-xs font-mono-tech text-emerald-400 mt-1">Operation Control Terminal</p>
             <p class="text-xs text-slate-300 mt-3 leading-relaxed">
-              Layar latar putih bergaya OCC dengan shortcut F1–F10, Dispatch Control gelap, tombol merah PTT/SPASI/Y, Call Display, dan Active List murni perangkat online.
+              Layar latar putih bergaya OCT dengan shortcut F1–F10, Dispatch Control gelap, tombol merah PTT/SPASI/Y, Call Display, dan Active List murni perangkat online.
             </p>
           </div>
           <div class="mt-4 text-xs font-bold text-emerald-400">Buka Panel PK →</div>
@@ -182,9 +182,9 @@
 
         <button onclick="openRole('ws')" class="text-left bg-slate-800/90 hover:bg-slate-700/90 border border-slate-600 hover:border-orange-400 rounded-2xl p-6 transition shadow-xl flex flex-col justify-between group">
           <div>
-            <div class="text-3xl mb-3"></div>
+            <div class="text-3xl mb-3">🏛️</div>
             <h2 class="text-lg font-bold text-white group-hover:text-orange-300">Waystation (PPKA)</h2>
-            <p class="text-xs font-mono-tech text-orange-400 mt-1">Konsol Stasiun</p>
+            <p class="text-xs font-mono-tech text-orange-400 mt-1">Konsol Stasiun (ID mulai 101)</p>
             <p class="text-xs text-slate-300 mt-3 leading-relaxed">
               Konsol vertikal dengan dudukan/cradle handset abu-abu, kabel spiral, label oranye nama stasiun, jam digital, dan indikator BUSY/STATUS/TX/CALL.
             </p>
@@ -194,9 +194,9 @@
 
         <button onclick="openRole('ralok')" class="text-left bg-slate-800/90 hover:bg-slate-700/90 border border-slate-600 hover:border-blue-400 rounded-2xl p-6 transition shadow-xl flex flex-col justify-between group">
           <div>
-            <div class="text-3xl mb-3"></div>
+            <div class="text-3xl mb-3">🚆</div>
             <h2 class="text-lg font-bold text-white group-hover:text-blue-300">Radio Lokomotif (Masinis)</h2>
-            <p class="text-xs font-mono-tech text-blue-400 mt-1">Konsol Kabin Lokomotif</p>
+            <p class="text-xs font-mono-tech text-blue-400 mt-1">Konsol Kabin (ID acak L10–L650)</p>
             <p class="text-xs text-slate-300 mt-3 leading-relaxed">
               Konsol horizontal dengan dudukan/cradle handset di atas, kabel spiral, tombol EMERG/RST STOP/RTS/PC/ALM-CAN, knop Volume/Channel, dan layar 7-segment merah.
             </p>
@@ -232,7 +232,7 @@
           ontouchstart="startPTT('pk'); event.preventDefault();" ontouchend="stopPTT('pk'); event.preventDefault();"
           class="hw-btn px-3.5 py-1.5 rounded-md bg-gradient-to-b from-red-500 to-red-700 border border-red-800 text-white font-extrabold text-[11px] tracking-wide flex items-center gap-1"
         >
-          PUSH TO TALK
+          🎙️ PTT / SPASI
         </button>
 
         <!-- Mini Dispatch Control Gelap -->
@@ -679,10 +679,10 @@
           Status: Siaga. Tekan RTS/PC/EMERG untuk memanggil PK.
         </div>
         <button onclick="forceReconnect('ralok')" class="text-xs font-bold bg-blue-600 hover:bg-blue-500 text-white py-2 px-3 rounded border border-blue-400 transition">
-          Hubungkan Ulang ke PK
+          🔄 Hubungkan Ulang ke PK
         </button>
         <div class="text-[11px] text-slate-200">
-          Seri Lokomotif & Nama Masinis otomatis tersinkronisasi ke Panel PK. Tahan tombol keyboard <b>Y</b> untuk PTT.
+          💡 Seri Lokomotif & Nama Masinis otomatis tersinkronisasi ke Panel PK. Tahan tombol keyboard <b>Y</b> untuk PTT.
         </div>
       </div>
     </main>
@@ -834,6 +834,28 @@
       if (home) home.classList.remove('hidden');
     }
 
+    // Sinkronisasi ID, Nama Stasiun/Lokomotif, dan Nama Operator ke Panel PK
+    function syncDeviceProfile(role) {
+      if (!role || role === 'pk') return;
+      const idEl = document.getElementById(`${role}-id-input`);
+      const nameEl = document.getElementById(`${role}-name-input`);
+      const opEl = document.getElementById(`${role}-op-input`);
+      if (!idEl) return;
+
+      const id = idEl.value;
+      const name = (nameEl && nameEl.value.trim()) || (role === 'ws' ? 'Stasiun WS' : 'Lokomotif');
+      const operator = (opEl && opEl.value.trim()) || (role === 'ws' ? 'PPKA' : 'Masinis');
+
+      if (role === 'ws') {
+        const lbl = document.getElementById('ws-label-stasiun');
+        const lblImg = document.getElementById('ws-label-stasiun-img');
+        if (lbl) lbl.textContent = name.toUpperCase();
+        if (lblImg) lblImg.textContent = name.toUpperCase();
+      }
+
+      broadcast({ action: 'UPDATE_INFO', id, name, operator, role });
+    }
+
     // =========================================================
     // WEB AUDIO API FALLBACK (Jika file .mp3 belum tersedia)
     // =========================================================
@@ -928,9 +950,9 @@
       try {
         localStream = await navigator.mediaDevices.getUserMedia({
           audio: {
-            echoCancellation: true,
-            noiseSuppression: true,
-            autoGainControl: true
+            echoCancellation: false,
+            noiseSuppression: false,
+            autoGainControl: false
           },
           video: false
         });
@@ -940,71 +962,6 @@
       } catch (e) {
         toast('Izin mikrofon ditolak. Aktifkan izin mic agar suara terhubung.', 'danger');
         return null;
-      }
-    }
-
-    // Rantai Efek Suara HT / Radio VHF (Bandpass + Distorsi Ringan + Kompresor)
-    function makeRadioDistortionCurve(amount = 18) {
-      const n = 256;
-      const curve = new Float32Array(n);
-      const deg = Math.PI / 180;
-      for (let i = 0; i < n; i++) {
-        const x = (i * 2) / n - 1;
-        curve[i] = ((3 + amount) * x * 20 * deg) / (Math.PI + amount * Math.abs(x));
-      }
-      return curve;
-    }
-
-    function attachRadioFx(remoteStream) {
-      ensureAudioCtx();
-      if (!audioCtx) return false;
-      try {
-        const source = audioCtx.createMediaStreamSource(remoteStream);
-
-        // 1. Potong frekuensi terlalu rendah & terlalu tinggi (khas speaker HT)
-        const highpass = audioCtx.createBiquadFilter();
-        highpass.type = 'highpass';
-        highpass.frequency.value = 380;
-
-        const lowpass = audioCtx.createBiquadFilter();
-        lowpass.type = 'lowpass';
-        lowpass.frequency.value = 3200;
-
-        // 2. Angkat vokal tengah agar suara tajam & tegas khas HT
-        const midBoost = audioCtx.createBiquadFilter();
-        midBoost.type = 'peaking';
-        midBoost.frequency.value = 1500;
-        midBoost.Q.value = 1.2;
-        midBoost.gain.value = 6;
-
-        // 3. Soft clipping ringan untuk karakter suara mengglegar
-        const shaper = audioCtx.createWaveShaper();
-        shaper.curve = makeRadioDistortionCurve(18);
-        shaper.oversample = '2x';
-
-        // 4. Kompresor agar volume rata, padat, dan jelas
-        const comp = audioCtx.createDynamicsCompressor();
-        comp.threshold.value = -24;
-        comp.knee.value = 30;
-        comp.ratio.value = 8;
-        comp.attack.value = 0.003;
-        comp.release.value = 0.25;
-
-        // 5. Gain akhir (mengikuti slider Volume)
-        const gainNode = audioCtx.createGain();
-        gainNode.gain.value = masterVol * 1.4;
-        remoteGainNodes.push(gainNode);
-
-        source.connect(highpass);
-        highpass.connect(lowpass);
-        lowpass.connect(midBoost);
-        midBoost.connect(shaper);
-        shaper.connect(comp);
-        comp.connect(gainNode);
-        gainNode.connect(audioCtx.destination);
-        return true;
-      } catch (e) {
-        return false;
       }
     }
 
@@ -1040,9 +997,7 @@
         audio.srcObject = remoteStream;
         audio.autoplay = true;
         audio.playsInline = true;
-        const fxOk = attachRadioFx(remoteStream);
-        // Jika Web Audio FX aktif, mute elemen <audio> agar tidak double output
-        audio.muted = fxOk;
+        audio.muted = false;
         audio.volume = masterVol;
         audio.play().catch(() => {});
         remoteAudios.push(audio);
@@ -1376,10 +1331,6 @@
       ensureAudioCtx();
       stopBuzzer();
       setBusyOnAll(true);
-      // Redam suara masuk sesaat ketika PTT ditekan agar tidak memantul (half-duplex HT)
-      remoteGainNodes.forEach(g => {
-        if (audioCtx) g.gain.setTargetAtTime(0, audioCtx.currentTime, 0.01);
-      });
       // Buka akses suara mikrofon saat PTT ditekan
       if (!localStream) await initMic();
       if (localStream) {
@@ -1401,10 +1352,6 @@
 
     function stopPTT(role) {
       setBusyOnAll(false);
-      // Kembalikan volume suara masuk saat PTT dilepas
-      remoteGainNodes.forEach(g => {
-        if (audioCtx) g.gain.setTargetAtTime(masterVol * 1.4, audioCtx.currentTime, 0.02);
-      });
       // Mute kembali mikrofon saat PTT dilepas
       if (localStream) {
         localStream.getAudioTracks().forEach(t => { t.enabled = false; });
