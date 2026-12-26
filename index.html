@@ -1296,7 +1296,7 @@
         if (currentRole !== 'pk') {
           const myId = currentRole === 'ws' ? document.getElementById('ws-id-input').value : document.getElementById('ralok-id-input').value;
           if (msg.targetId === myId) {
-            setInd(currentRole, 'status', true, true); // STATUS berkedip setelah dijawab PK
+            setInd(currentRole, 'status', true, false); // STATUS menyala terus tanpa berkedip setelah diterima PK
             startBuzzer();
           }
         }
@@ -1351,7 +1351,7 @@
     async function startPTT(role) {
       ensureAudioCtx();
       stopBuzzer();
-      setBusyOnAll(true);
+      // BUSY tidak menyala di perangkat yang sedang melakukan TX (hanya menyala di pendengar via PTT_ON)
       // Mute speaker lokal selama TX agar suara sendiri tidak memantul kembali ke pengirim
       remoteAudios.forEach(a => { a.muted = true; });
       // Buka akses suara mikrofon saat PTT ditekan
@@ -1373,8 +1373,7 @@
         document.getElementById('pk-ptt-btn').classList.add('pressed');
       } else {
         setInd(role, 'tx', true);
-        setInd(role, 'status', false); // STATUS mati saat PTT digunakan
-        setInd(role, 'call', false);   // CALL mati saat PTT digunakan
+        setInd(role, 'call', false);   // CALL mati saat PTT digunakan; STATUS tetap menyala sampai ALARM CANCEL
         const pttBtn = document.getElementById(`${role}-ptt-btn`);
         if (pttBtn) pttBtn.classList.add('pressed');
         document.getElementById(`${role}-status-text`).textContent = 'TX Aktif — Komunikasi terbuka tersambung...';
@@ -1383,6 +1382,7 @@
     }
 
     function stopPTT(role) {
+      // Pastikan BUSY tetap mati di perangkat pengirim saat selesai TX
       setBusyOnAll(false);
       // Buka kembali speaker lokal setelah selesai TX
       remoteAudios.forEach(a => { a.muted = false; });
@@ -1410,7 +1410,7 @@
       const name = document.getElementById(`${role}-name-input`).value.trim() || (role === 'ws' ? 'Stasiun WS' : 'Lokomotif');
       const operator = document.getElementById(`${role}-op-input`).value.trim() || (role === 'ws' ? 'PPKA' : 'Masinis');
 
-      setInd(role, 'status', true, false); // STATUS menyala tenang
+      setInd(role, 'status', true, true); // STATUS berkedip sampai panggilan diterima PK
       playReqCallTone();
       document.getElementById(`${role}-status-text`).textContent = `Memanggil Pusdalopka (${type})... Menunggu dijawab.`;
       broadcast({ action: 'CALL_REQ', id, name, type, operator, role });
