@@ -993,19 +993,34 @@
       mediaCalls = mediaCalls.filter(m => m.peer !== call.peer);
       mediaCalls.push(call);
       call.on('stream', (remoteStream) => {
+        // Hapus elemen audio lama untuk peer yang sama agar tidak menumpuk
+        const oldAudio = document.getElementById(`audio-${call.peer}`);
+        if (oldAudio) {
+          oldAudio.srcObject = null;
+          oldAudio.remove();
+          remoteAudios = remoteAudios.filter(a => a !== oldAudio);
+        }
+
         const audio = document.createElement('audio');
+        audio.id = `audio-${call.peer}`;
         audio.srcObject = remoteStream;
         audio.autoplay = true;
         audio.playsInline = true;
         audio.muted = false;
         audio.volume = masterVol;
+        audio.style.display = 'none';
+        document.body.appendChild(audio);
         audio.play().catch(() => {});
         remoteAudios.push(audio);
 
         // Jika PK menerima stream dari WS/Ralok, campurkan ke mixer agar diteruskan ke perangkat lain
         if (currentRole === 'pk' && audioCtx) {
           const mix = ensurePkMixDest();
-          if (mix && !pkRemoteStreams.has(call.peer)) {
+          if (mix) {
+            if (pkRemoteStreams.has(call.peer)) {
+              try { pkRemoteStreams.get(call.peer).disconnect(); } catch (e) {}
+              pkRemoteStreams.delete(call.peer);
+            }
             try {
               const relaySrc = audioCtx.createMediaStreamSource(remoteStream);
               relaySrc.connect(mix);
@@ -1016,6 +1031,12 @@
       });
       call.on('close', () => {
         mediaCalls = mediaCalls.filter(m => m !== call);
+        const oldAudio = document.getElementById(`audio-${call.peer}`);
+        if (oldAudio) {
+          oldAudio.srcObject = null;
+          oldAudio.remove();
+          remoteAudios = remoteAudios.filter(a => a !== oldAudio);
+        }
         if (pkRemoteStreams.has(call.peer)) {
           try { pkRemoteStreams.get(call.peer).disconnect(); } catch (e) {}
           pkRemoteStreams.delete(call.peer);
@@ -1335,6 +1356,15 @@
       if (!localStream) await initMic();
       if (localStream) {
         localStream.getAudioTracks().forEach(t => { t.enabled = true; });
+        // Pastikan panggilan media ke PK aktif jika WS/Ralok baru memberi izin mic
+        if (role !== 'pk' && peer && !peer.destroyed) {
+          const pkId = 'kai-traindispatching-main-pk';
+          const hasOpenCall = mediaCalls.some(m => m.peer === pkId && m.open);
+          if (!hasOpenCall) {
+            const call = peer.call(pkId, localStream);
+            if (call) setupMediaCall(call);
+          }
+        }
       }
       if (role === 'pk') {
         document.getElementById('pk-led-tx').className = 'pk-led pk-led-red';
