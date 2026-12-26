@@ -1352,6 +1352,8 @@
       ensureAudioCtx();
       stopBuzzer();
       setBusyOnAll(true);
+      // Mute speaker lokal selama TX agar suara sendiri tidak memantul kembali ke pengirim
+      remoteAudios.forEach(a => { a.muted = true; });
       // Buka akses suara mikrofon saat PTT ditekan
       if (!localStream) await initMic();
       if (localStream) {
@@ -1382,6 +1384,8 @@
 
     function stopPTT(role) {
       setBusyOnAll(false);
+      // Buka kembali speaker lokal setelah selesai TX
+      remoteAudios.forEach(a => { a.muted = false; });
       // Mute kembali mikrofon saat PTT dilepas
       if (localStream) {
         localStream.getAudioTracks().forEach(t => { t.enabled = false; });
