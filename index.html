@@ -918,12 +918,19 @@
 
     function startBuzzer() {
       stopBuzzer();
-      sfxBuzzer.currentTime = 0;
-      sfxBuzzer.play().catch(() => {
-        buzzerSynthTimer = setInterval(() => synthBeep(1400, 0, 0.12), 650);
-      });
+      ensureAudioCtx();
       if (currentRole === 'pk') {
-        document.getElementById('pk-alarm-pill').classList.remove('hidden');
+        const pill = document.getElementById('pk-alarm-pill');
+        if (pill) pill.classList.remove('hidden');
+      }
+      sfxBuzzer.volume = masterVol;
+      sfxBuzzer.currentTime = 0;
+      const playPromise = sfxBuzzer.play();
+      if (playPromise && typeof playPromise.catch === 'function') {
+        playPromise.catch(() => {
+          synthBeep(1400, 0, 0.14);
+          buzzerSynthTimer = setInterval(() => synthBeep(1400, 0, 0.14), 650);
+        });
       }
     }
 
